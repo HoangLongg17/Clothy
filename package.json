@@ -16,5 +16,8 @@
   "devDependencies": {
     "eslint": "^9",
     "eslint-config-next": "16.4.6"
+  },
+  "engines": {
+    "node": "24.x"
   }
 }
