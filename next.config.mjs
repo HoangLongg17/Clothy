@@ -1,8 +1,8 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
+  // Resolve public slugs before streaming so unavailable products return HTTP 404.
+  cacheComponents: false,
+  devIndicators: false,
 };
 
 export default nextConfig;

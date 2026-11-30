@@ -6,7 +6,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "seed:catalog": "node scripts/seed-catalog.mjs",
+    "test:catalog": "node --conditions=react-server --test tests/integration/catalog.test.mjs"
   },
   "dependencies": {
     "firebase": "^13.4.0",
