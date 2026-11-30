@@ -1,0 +1,39 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useRef } from "react";
+import { Brand, Icon } from "./shop-ui";
+
+export default function ShopHeader({ categories }) {
+  const pathname = usePathname();
+  const menu = useRef(null);
+  const links = [{ href: "/danh-muc", name: "Tất cả sản phẩm" },
+    ...categories.map((c) => ({ href: "/danh-muc/" + c.id, name: c.name }))];
+  const navLinks = links.map(({ href, name }) => (
+    <Link href={href} key={href} aria-current={pathname === href ? "page" : undefined}
+      onClick={() => { if (menu.current) menu.current.open = false; }}>{name}</Link>
+  ));
+  return (
+    <header className="masthead">
+      <div className="shell header-inner">
+        <details className="mobile-menu" ref={menu} onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            menu.current.open = false;
+            menu.current.querySelector("summary").focus();
+          }
+        }}>
+          <summary aria-label="Danh mục sản phẩm"><Icon name="menu" /></summary>
+          <nav aria-label="Danh mục trên điện thoại">{navLinks}</nav>
+        </details>
+        <Brand />
+        <nav className="main-nav" aria-label="Danh mục">{navLinks}</nav>
+        <div className="utilities">
+          <Link href="/tim-kiem" className="utility" aria-label="Tìm kiếm"><Icon name="search" /><span>Tìm kiếm</span></Link>
+          <span className="utility account unavailable" aria-disabled="true" title="Tài khoản chưa khả dụng"><Icon name="user" /><span>Tài khoản</span></span>
+          <span className="utility unavailable" role="img" aria-label="Giỏ hàng chưa khả dụng" title="Giỏ hàng chưa khả dụng"><Icon name="bag" /><span>Giỏ hàng</span></span>
+        </div>
+      </div>
+    </header>
+  );
+}
