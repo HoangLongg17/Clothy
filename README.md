@@ -32,6 +32,14 @@ Mở `/san-pham/ao-thun-co-tron?size=M&color=den` để thử chọn màu và k�
 
 **Thêm vào giỏ** yêu cầu một biến thể còn hàng. Khách đăng nhập bằng tài khoản Firebase Email/Password đang có hồ sơ `users/{uid}` với `status = ACTIVE`, rồi xác nhận lại trên trang sản phẩm. Mỗi lần xác nhận thêm một chiếc vào dòng đúng SKU. Máy chủ đọc lại trạng thái công bố và tồn kho trong giao dịch, cập nhật số lượng và `cartRevision`. Tồn kho chỉ thay đổi ở bước đặt đơn.
 
+## Sản phẩm hết hàng và đường dẫn chính thức
+
+Sản phẩm đã công bố và còn biến thể hoạt động vẫn mở được khi toàn bộ số tồn bằng 0. Ví dụ, tìm **Áo sơ mi xanh** để thấy nhãn **Hết hàng** trên thẻ và xem ảnh, giá, bảng size trên trang chi tiết. Lọc theo tên hoặc thương hiệu vẫn thấy mẫu này. Khi chọn size hoặc màu, kết quả chỉ giữ sản phẩm có biến thể phù hợp còn hàng.
+
+Trang `/san-pham/{slug}` trả tiêu đề và mô tả riêng trong phần `<head>` của HTML. Trên Firestore, điền `products/{slug}.metaDescription` bằng mô tả tiếng Việt dài 50–160 ký tự. Với dữ liệu cũ thiếu trường này, trang tạo mô tả từ tên, thương hiệu và nội dung sản phẩm. Sản phẩm ẩn hoặc không tồn tại trả HTTP 404.
+
+Canonical luôn dùng đường dẫn sản phẩm, bỏ các tham số như size và màu. Khi triển khai Vercel, ứng dụng tự dùng `VERCEL_PROJECT_PRODUCTION_URL` cả ở bản Preview. Nếu cửa hàng có tên miền HTTPS riêng, đặt `SITE_ORIGIN` thành địa chỉ đó. Ở máy cá nhân, `SITE_ORIGIN=http://localhost:3000` dùng để xem thử canonical. Nếu tắt biến hệ thống của Vercel, hãy cấu hình `SITE_ORIGIN` bằng tên miền chính thức trên Vercel.
+
 ## Chạy với bốn sản phẩm mẫu trên Emulator
 
 Cần Java 21 trở lên. Từ thư mục dự án, khởi động Firestore Emulator trong một cửa sổ PowerShell.
@@ -70,6 +78,9 @@ npm run lint
 npm run build
 $env:FIRESTORE_EMULATOR_HOST = "127.0.0.1:18086"
 npm run test:catalog
+npm run test:product-pages
 ```
 
 Kiểm thử tích hợp tạo mã dự án Emulator riêng cho mỗi lần chạy. Bộ kiểm thử bao gồm tìm kiếm tiếng Việt, lọc trước khi phân trang, thứ tự khi trùng tên, dữ liệu cũ, ảnh và bảng size, SKU hết hoặc chưa có, cập nhật tồn sau khi mở trang và hai lần xác nhận cùng phiên bản giỏ.
+
+`test:product-pages` dùng bản đã build và tự mở máy chủ tạm. Bộ kiểm thử đọc phản hồi HTTP khi thay đổi tồn kho, mô tả SEO và trạng thái công bố trên Emulator.

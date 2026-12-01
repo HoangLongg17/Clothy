@@ -26,21 +26,25 @@ for (const [id, name] of [["thuong-hieu-a", "Thương hiệu A"], ["thuong-hieu-
 const samples = [
   {
     id: "ao-thun-co-tron", name: "Áo thun cổ tròn", categoryId: "ao", brandId: "thuong-hieu-a",
+    metaDescription: "Áo thun cổ tròn của Thương hiệu A có dáng suông, tay ngắn. Xem ảnh, bảng size và các lựa chọn màu đen, trắng của mẫu áo tại CLOTHY.",
     priceVnd: 200000, alt: "Áo thun đen cổ tròn", description: "Dáng áo suông, cổ tròn và tay ngắn. Gam màu đen dễ phối cùng sơ mi hoặc quần suông.",
     variants: [["M", "den", "Đen", 2], ["M", "trang", "Trắng", 2], ["L", "den", "Đen", 1]],
   },
   {
     id: "ao-khoac-nhe", name: "Áo khoác nhẹ", categoryId: "ao", brandId: "thuong-hieu-a",
+    metaDescription: "Áo khoác nhẹ dáng rộng của Thương hiệu A, dễ khoác ngoài áo thun. Xem ảnh sản phẩm, giá và bảng kích cỡ của mẫu áo tại CLOTHY.",
     priceVnd: 480000, alt: "Áo khoác nhẹ màu kem", description: "Áo khoác nhẹ dáng rộng, phù hợp để khoác ngoài áo thun.",
     variants: [["M", "trang", "Trắng", 3], ["L", "den", "Đen", 1]],
   },
   {
     id: "quan-suong-nau", name: "Quần suông nâu", categoryId: "quan", brandId: "thuong-hieu-b",
+    metaDescription: "Quần suông nâu của Thương hiệu B có phom thẳng, ống suông. Xem ảnh, giá và đối chiếu vòng eo với bảng size của mẫu quần tại CLOTHY.",
     priceVnd: 350000, alt: "Quần suông màu nâu", description: "Quần ống suông màu nâu, phom thẳng thoải mái.",
     variants: [["M", "nau", "Nâu", 2]],
   },
   {
     id: "ao-so-mi-xanh", name: "Áo sơ mi xanh", categoryId: "ao", brandId: "thuong-hieu-b",
+    metaDescription: "Áo sơ mi xanh cổ bẻ, tay dài của Thương hiệu B, dễ phối cùng quần suông. Xem ảnh, giá và bảng kích cỡ của mẫu áo tại CLOTHY.",
     priceVnd: 320000, alt: "Áo sơ mi dài tay màu xanh", description: "Sơ mi xanh cổ bẻ, tay dài, dễ phối cùng quần suông.",
     variants: [["S", "xanh", "Xanh", 0]],
   },
@@ -69,7 +73,8 @@ if (paginationDemo) {
     const number = String(i).padStart(2, "0");
     const id = "mau-phan-trang-" + number;
     const name = "Mẫu phân trang " + number;
-    save("products", id, { ...template, name, nameKey: searchKey(name) });
+    save("products", id, { ...template, name, nameKey: searchKey(name),
+      metaDescription: `${name} trong bộ dữ liệu thử của CLOTHY. Xem hình ảnh, giá bán và bảng kích cỡ của mẫu áo.` });
     const colorCode = i === 22 ? "den" : "trang";
     save("variants", [id, "M", colorCode].join("~"), {
       productId: id, size: "M", colorCode, colorName: colorCode === "den" ? "Đen" : "Trắng", stock: 2, active: true,
