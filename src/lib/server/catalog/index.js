@@ -32,41 +32,47 @@ const getReferences = cache(async () => {
   };
 });
 
-async function readVariants(ids) {
+async function readVariants(ids, transaction) {
   const queries = [];
   for (let i = 0; i < ids.length; i += 10) {
-    queries.push(catalogDb().collection("variants").where("productId", "in", ids.slice(i, i + 10))
-      .where("active", "==", true).select("productId", "stock", "size", "colorCode", "colorName").get());
+    const query = catalogDb().collection("variants").where("productId", "in", ids.slice(i, i + 10))
+      .where("active", "==", true).select("productId", "stock", "size", "colorCode", "colorName");
+    queries.push(transaction ? transaction.get(query) : query.get());
   }
   const byProduct = new Map();
   for (const snap of await Promise.all(queries)) {
     for (const doc of snap.docs) {
       const { productId, stock, size, colorCode, colorName } = doc.data();
+      if (!SIZES.includes(size) || typeof colorCode !== "string" || !slugPattern.test(colorCode) ||
+          typeof colorName !== "string" || !colorName ||
+          !Number.isSafeInteger(stock) || stock < 0) continue;
       if (!byProduct.has(productId)) byProduct.set(productId, []);
-      byProduct.get(productId).push({ stock, size, colorCode, colorName });
+      byProduct.get(productId).push({ id: doc.id, stock, size, colorCode, colorName });
     }
   }
   return byProduct;
 }
 
-function publishedProduct(doc, refs) {
+function publicPhoto(image, name) {
+  const file = image?.file ?? image?.fileName ?? image?.filename;
+  if (typeof file !== "string" || !photoPattern.test(file)) return null;
+  return { file, alt: typeof image.alt === "string" && image.alt ? image.alt : name };
+}
+
+function publishedProduct(doc, category, brand, chart) {
   const p = doc.data();
   if (p.status !== "ACTIVE" || !slugPattern.test(doc.id) || typeof p.name !== "string" || !p.name ||
       !p.publishedAt?.toMillis || p.publishedAt.toMillis() > Date.now() ||
       !Number.isSafeInteger(p.priceVnd) || p.priceVnd <= 0) return null;
 
-  const category = refs.categories.get(p.categoryId);
-  const brand = refs.brands.get(p.brandId);
-  const chart = refs.charts.get(p.sizeChartId);
   if (!category || !brand || !chart || chart.categoryId !== p.categoryId || chart.brandId !== p.brandId) return null;
 
-  const image = p.images?.[0];
-  const file = image?.file ?? image?.fileName ?? image?.filename;
-  if (typeof file !== "string" || !photoPattern.test(file)) return null;
+  const image = Array.isArray(p.images) && publicPhoto(p.images[0], p.name);
+  if (!image) return null;
   return {
     id: doc.id, name: p.name, nameKey: typeof p.nameKey === "string" ? p.nameKey : searchKey(p.name),
     categoryId: p.categoryId, category, brandId: p.brandId, brand,
-    priceVnd: p.priceVnd, image: { file, alt: image.alt || p.name },
+    priceVnd: p.priceVnd, image,
     description: p.description || "",
   };
 }
@@ -74,7 +80,8 @@ function publishedProduct(doc, refs) {
 async function withStock(docs, references) {
   if (!docs.length) return [];
   const refs = references ?? await getReferences();
-  const products = docs.map((doc) => publishedProduct(doc, refs)).filter(Boolean);
+  const products = docs.map((doc) => publishedProduct(doc, refs.categories.get(doc.get("categoryId")),
+    refs.brands.get(doc.get("brandId")), refs.charts.get(doc.get("sizeChartId")))).filter(Boolean);
   const variants = await readVariants(products.map((p) => p.id));
   return products.filter((p) => variants.has(p.id)).map((p) => {
     const items = variants.get(p.id);
@@ -190,10 +197,34 @@ export async function searchCatalog(filters, page = 1, { withOptions = false } =
   return result;
 }
 
-export async function getProduct(slug) {
+export async function getProduct(slug, transaction) {
   if (!slugPattern.test(slug)) return null;
-  const doc = await catalogDb().collection("products").doc(slug).get();
-  if (!doc.exists) return null;
-  const [product] = await withStock([doc]);
-  return product ?? null;
+  const db = catalogDb();
+  const ref = db.collection("products").doc(slug);
+  const doc = transaction ? await transaction.get(ref) : await ref.get();
+  if (!doc.exists || doc.get("status") !== "ACTIVE") return null;
+  const { categoryId, brandId, sizeChartId, images } = doc.data();
+  if (![categoryId, brandId, sizeChartId].every((id) => typeof id === "string" && id && !id.includes("/"))) return null;
+  const [[category, brand, chart], byProduct] = await Promise.all([
+    (transaction ?? db).getAll(db.collection("categories").doc(categoryId), db.collection("brands").doc(brandId),
+      db.collection("sizeCharts").doc(sizeChartId)),
+    readVariants([slug], transaction),
+  ]);
+  const product = publishedProduct(doc, category.data()?.active && category.get("name"),
+    brand.data()?.active && brand.get("name"), chart.data());
+  const variants = byProduct.get(slug);
+  if (!product || !variants?.length) return null;
+  const rows = chart.get("rows");
+  return {
+    ...product,
+    images: images.slice(0, 5).map((image) => publicPhoto(image, product.name)).filter(Boolean),
+    variants, soldOut: !variants.some((v) => v.stock > 0),
+    sizeChart: {
+      measureType: chart.get("measureType") ?? category.get("measureType") ?? null,
+      instruction: chart.get("instruction") ?? "",
+      rows: (Array.isArray(rows) ? rows : []).filter((r) => r && SIZES.includes(r.size) &&
+        Number.isFinite(r.minCm) && Number.isFinite(r.maxCm) && r.minCm < r.maxCm)
+        .map(({ size, minCm, maxCm }) => ({ size, minCm, maxCm })).sort((a, b) => a.minCm - b.minCm),
+    },
+  };
 }

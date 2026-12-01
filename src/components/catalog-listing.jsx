@@ -4,9 +4,9 @@ import { notFound, redirect } from "next/navigation";
 import { Breadcrumbs, EmptyState, Icon, ProductGrid } from "./shop-ui";
 import { catalogUrl, MAX_QUERY_LENGTH, parseCatalogQuery } from "@/lib/catalog-query.mjs";
 import { getCategories, PAGE_SIZE, searchCatalog } from "@/lib/server/catalog";
+import { colorSwatches } from "@/lib/product-options.mjs";
 
 const labels = { q: "Từ khóa", category: "Danh mục", brand: "Thương hiệu", size: "Kích cỡ", color: "Màu sắc" };
-const swatches = { den: "#292725", trang: "#f9f7f2", nau: "#84604c", xanh: "#83a7c2" };
 
 function Filters({ options, path, filters, scoped }) {
   const keys = scoped ? ["brand", "size", "color"] : ["brand", "size", "color", "category"];
@@ -19,8 +19,8 @@ function Filters({ options, path, filters, scoped }) {
             const selected = filters[key] === value;
             return <Link key={value} aria-label={labels[key] + " " + name} aria-current={selected || undefined}
               href={catalogUrl(path, { ...filters, [key]: selected ? "" : value })}>
-              {key === "color" && Object.hasOwn(swatches, value) &&
-                <span className="swatch" aria-hidden="true" style={{ backgroundColor: swatches[value] }} />}
+              {key === "color" && Object.hasOwn(colorSwatches, value) &&
+                <span className="swatch" aria-hidden="true" style={{ backgroundColor: colorSwatches[value] }} />}
               {name}
             </Link>;
           })}
@@ -70,6 +70,30 @@ function AppliedFilters({ path, filters, options, scoped, search }) {
   );
 }
 
+function Pagination({ path, filters, page, pages }) {
+  if (pages < 2) return null;
+  const links = [];
+  let previous = 0;
+  const numbers = pages <= 5 ? Array.from({ length: pages }, (_, i) => i + 1) :
+    [...new Set([1, page - 1, page, page + 1, pages])].filter((n) => n >= 1 && n <= pages);
+  for (const n of numbers) {
+    if (n > previous + 1) links.push(<span aria-hidden="true" key={`gap-${n}`}>…</span>);
+    links.push(n === page
+      ? <span key={n} aria-current="page" aria-label={`Trang ${n}`}>{n}</span>
+      : <Link key={n} aria-label={`Trang ${n}`} href={catalogUrl(path, filters, n)}>{n}</Link>);
+    previous = n;
+  }
+  return <nav className="pagination" aria-label="Phân trang sản phẩm">
+    {page > 1 && <Link rel="prev" aria-label="Trang trước" href={catalogUrl(path, filters, page - 1)}>
+      <Icon name="right" /><span>Trang trước</span>
+    </Link>}
+    {links}
+    {page < pages && <Link rel="next" aria-label="Trang sau" href={catalogUrl(path, filters, page + 1)}>
+      <span>Trang sau</span><Icon name="right" />
+    </Link>}
+  </nav>;
+}
+
 export default async function CatalogListing({ slug, searchParams, search = false }) {
   await connection();
   const { filters, page, error } = parseCatalogQuery(await searchParams, slug);
@@ -113,11 +137,7 @@ export default async function CatalogListing({ slug, searchParams, search = fals
               action={category ? "Xem tất cả sản phẩm" : "Về trang chủ"}>
               {category ? "Danh mục này hiện chưa có sản phẩm được công bố." : "Cửa hàng hiện chưa có sản phẩm được công bố."}
             </EmptyState>}
-          {pages > 1 && <nav className="pagination" aria-label="Phân trang sản phẩm">
-            {page > 1 && <Link href={catalogUrl(path, filters, page - 1)}>Trang trước</Link>}
-            <span>Trang {page} / {pages}</span>
-            {page < pages && <Link href={catalogUrl(path, filters, page + 1)}>Trang sau</Link>}
-          </nav>}
+          <Pagination path={path} filters={filters} page={page} pages={pages} />
         </section>
       </div>
     </div>
