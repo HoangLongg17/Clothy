@@ -1,16 +1,29 @@
+import { cache } from "react";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { getProduct } from "@/lib/server/catalog";
+import { productMetadata } from "@/lib/server/product-metadata.mjs";
 import { parseCatalogQuery } from "@/lib/catalog-query.mjs";
 import { Breadcrumbs, Icon, Price } from "@/components/shop-ui";
 import ProductGallery from "@/components/product-gallery";
 import ProductChoices from "@/components/product-choices";
 
-export default async function ProductPage({ params, searchParams }) {
+// Share the published product between the head and body for this request only.
+const readPageProduct = cache(async (slug) => {
   await connection();
-  const { slug } = await params;
   const product = await getProduct(slug);
   if (!product) notFound();
+  return product;
+});
+
+export async function generateMetadata({ params }) {
+  const { slug } = await params;
+  return productMetadata(await readPageProduct(slug));
+}
+
+export default async function ProductPage({ params, searchParams }) {
+  const { slug } = await params;
+  const product = await readPageProduct(slug);
   const { filters } = parseCatalogQuery(await searchParams);
   const emulator = process.env.FIRESTORE_EMULATOR_HOST && /^demo-/.test(process.env.FIREBASE_PROJECT_ID)
     ? { projectId: process.env.FIREBASE_PROJECT_ID, host: process.env.FIREBASE_AUTH_EMULATOR_HOST || "127.0.0.1:9099" } : null;
@@ -26,7 +39,8 @@ export default async function ProductPage({ params, searchParams }) {
           <Price value={product.priceVnd} />
           {product.description && <p className="description">{product.description}</p>}
           <ProductChoices key={slug} slug={slug} name={product.name} brand={product.brand} chart={product.sizeChart}
-            variants={product.variants} emulator={emulator} initialSelection={{ size: filters.size, color: filters.color }} />
+            variants={product.variants} soldOut={product.soldOut} emulator={emulator}
+            initialSelection={{ size: filters.size, color: filters.color }} />
           <p className="shipping-note"><Icon name="truck" />Phí giao hàng 25.000 ₫ mỗi đơn.</p>
         </div>
       </article>

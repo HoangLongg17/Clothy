@@ -5,7 +5,7 @@ import { colorSwatches, productOptions } from "@/lib/product-options.mjs";
 import ProductSizeChart from "./product-size-chart";
 import ProductAddButton from "./product-add-button";
 
-export default function ProductChoices({ slug, name, brand, variants, chart, emulator, initialSelection }) {
+export default function ProductChoices({ slug, name, brand, variants, soldOut, chart, emulator, initialSelection }) {
   const [requested, setRequested] = useState(initialSelection);
   const [busy, setBusy] = useState(false);
   const { size, color, sizes, colors, variant } = productOptions(variants, chart.rows, requested);
@@ -28,7 +28,8 @@ export default function ProductChoices({ slug, name, brand, variants, chart, emu
     window.history.replaceState(null, "", url);
   }
   let status = "Vui lòng chọn kích cỡ và màu sắc.";
-  if (size && color) status = variant
+  if (soldOut) status = "Hết hàng ở tất cả kích cỡ và màu.";
+  else if (size && color) status = variant
     ? (variant.stock > 0 ? `Còn ${variant.stock} chiếc` : "Hết hàng") + ` · ${size} / ${variant.colorName}`
     : `Chưa có biến thể ${size} / ${colorName ?? color}.`;
 

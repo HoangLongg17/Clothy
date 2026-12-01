@@ -73,7 +73,8 @@ function publishedProduct(doc, category, brand, chart) {
     id: doc.id, name: p.name, nameKey: typeof p.nameKey === "string" ? p.nameKey : searchKey(p.name),
     categoryId: p.categoryId, category, brandId: p.brandId, brand,
     priceVnd: p.priceVnd, image,
-    description: p.description || "",
+    description: typeof p.description === "string" ? p.description : "",
+    metaDescription: typeof p.metaDescription === "string" ? p.metaDescription : "",
   };
 }
 
