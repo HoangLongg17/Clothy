@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "seed:catalog": "node scripts/seed-catalog.mjs",
-    "test:catalog": "node --conditions=react-server --test tests/integration/catalog.test.mjs"
+    "catalog:sync-keys": "node --conditions=react-server --env-file-if-exists=.env.local scripts/sync-catalog-name-keys.mjs",
+    "test:catalog": "node --conditions=react-server --test tests/integration/*.test.mjs"
   },
   "dependencies": {
     "firebase": "^13.4.0",

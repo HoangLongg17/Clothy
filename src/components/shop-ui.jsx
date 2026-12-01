@@ -36,12 +36,15 @@ export function ProductPhoto({ product, slot, eager = false }) {
   );
 }
 
-export function ProductGrid({ products, home = false }) {
+export function ProductGrid({ products, home = false, size, color }) {
+  const selection = {};
+  if (size) selection.size = size;
+  if (color) selection.color = color;
   return (
     <ul className={home ? "product-grid home-grid" : "product-grid"}>
       {products.map((p, index) => (
         <li key={p.id}>
-          <Link href={`/san-pham/${p.id}`} className="product-card">
+          <Link href={{ pathname: `/san-pham/${p.id}`, query: selection }} className="product-card">
             <div className="card-image">
               <ProductPhoto product={p} slot={home ? "home" : "grid"} eager={!home && index < 3} />
               {p.soldOut && <span className="sold-badge">Hết hàng</span>}

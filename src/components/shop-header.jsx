@@ -1,12 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useRef } from "react";
 import { Brand, Icon } from "./shop-ui";
+import { catalogUrl, parseCatalogQuery } from "@/lib/catalog-query.mjs";
 
 export default function ShopHeader({ categories }) {
   const pathname = usePathname();
+  const params = useSearchParams();
+  const inCatalog = pathname === "/tim-kiem" || pathname === "/danh-muc" || pathname.startsWith("/danh-muc/");
+  const category = pathname.startsWith("/danh-muc/") ? pathname.split("/")[2] : undefined;
+  const searchHref = inCatalog ? catalogUrl("/tim-kiem", parseCatalogQuery(params, category).filters) : "/tim-kiem";
   const menu = useRef(null);
   const links = [{ href: "/danh-muc", name: "Tất cả sản phẩm" },
     ...categories.map((c) => ({ href: "/danh-muc/" + c.id, name: c.name }))];
@@ -29,7 +34,7 @@ export default function ShopHeader({ categories }) {
         <Brand />
         <nav className="main-nav" aria-label="Danh mục">{navLinks}</nav>
         <div className="utilities">
-          <Link href="/tim-kiem" className="utility" aria-label="Tìm kiếm"><Icon name="search" /><span>Tìm kiếm</span></Link>
+          <Link href={searchHref} className="utility" aria-label="Tìm kiếm"><Icon name="search" /><span>Tìm kiếm</span></Link>
           <span className="utility account unavailable" aria-disabled="true" title="Tài khoản chưa khả dụng"><Icon name="user" /><span>Tài khoản</span></span>
           <span className="utility unavailable" role="img" aria-label="Giỏ hàng chưa khả dụng" title="Giỏ hàng chưa khả dụng"><Icon name="bag" /><span>Giỏ hàng</span></span>
         </div>
