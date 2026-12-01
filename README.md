@@ -40,6 +40,12 @@ Trang `/san-pham/{slug}` trả tiêu đề và mô tả riêng trong phần `<he
 
 Canonical luôn dùng đường dẫn sản phẩm, bỏ các tham số như size và màu. Khi triển khai Vercel, ứng dụng tự dùng `VERCEL_PROJECT_PRODUCTION_URL` cả ở bản Preview. Nếu cửa hàng có tên miền HTTPS riêng, đặt `SITE_ORIGIN` thành địa chỉ đó. Ở máy cá nhân, `SITE_ORIGIN=http://localhost:3000` dùng để xem thử canonical. Nếu tắt biến hệ thống của Vercel, hãy cấu hình `SITE_ORIGIN` bằng tên miền chính thức trên Vercel.
 
+## Xem bảng size và nhập số đo
+
+Từ trang sản phẩm, chọn **Tư vấn chọn size**. Bảng và cách đo lấy từ `products/{slug}.sizeChartId` theo thương hiệu và danh mục. Áo dùng vòng ngực, quần dùng vòng eo. Nút **Xem bảng size** trên trang sản phẩm mở nhanh cùng bảng này.
+
+Nhập từ 40 đến 200 cm với tối đa một chữ số lẻ rồi chọn **Đối chiếu với bảng size**. Ví dụ, cả `95,5` và `95.5` đều hiển thị **95,5 cm** cạnh bảng để khách đối chiếu. Số đo chỉ nằm trong bộ nhớ của màn hình đang mở. **Về trang sản phẩm** đưa khách về đúng mẫu, kích cỡ và màu đang xem.
+
 ## Chạy với bốn sản phẩm mẫu trên Emulator
 
 Cần Java 21 trở lên. Từ thư mục dự án, khởi động Firestore Emulator trong một cửa sổ PowerShell.
