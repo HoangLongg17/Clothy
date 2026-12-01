@@ -59,7 +59,10 @@ test("FR-02 · the card and its public detail share the first image, VND price a
   assert.equal(products[0].soldOut, false);
   assert.equal(sold.priceVnd, 200000);
   assert.deepEqual(sold.image, { file: "ao-thun-co-tron-v1.jpg", alt: "Ảnh thứ nhất" });
-  assert.deepEqual(await getProduct(sold.id), sold);
+  const { images, sizeChart, ...detail } = await getProduct(sold.id);
+  assert.deepEqual(detail, sold);
+  assert.deepEqual(images, [sold.image, { file: "anh-2.jpg", alt: "Ảnh thứ hai" }]);
+  assert.deepEqual(sizeChart.rows, []);
   assert.equal(await getProduct("sku-an"), null);
   assert.equal(await getProduct(itemId(12)), null);
   assert.equal(await getProduct("khong-ton-tai"), null);

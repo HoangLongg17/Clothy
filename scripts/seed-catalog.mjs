@@ -4,8 +4,9 @@ import { searchKey } from "../src/lib/catalog-query.mjs";
 
 const [mode, target] = process.argv.slice(2);
 const emulator = process.env.FIRESTORE_EMULATOR_HOST;
+const paginationDemo = mode === "--pagination-demo" && !target;
 const live = mode === "--init-project" && target && target === process.env.FIREBASE_PROJECT_ID && !emulator;
-if (!live && (mode || !/^(127\.0\.0\.1|localhost):\d+$/.test(emulator || ""))) {
+if (!live && ((mode && !paginationDemo) || !/^(127\.0\.0\.1|localhost):\d+$/.test(emulator || ""))) {
   throw new Error("Chọn Emulator cục bộ hoặc dùng --init-project với đúng FIREBASE_PROJECT_ID để khởi tạo cửa hàng.");
 }
 const projectId = live ? target : process.env.FIREBASE_PROJECT_ID || "demo-clothy";
@@ -62,6 +63,19 @@ for (const [i, sample] of samples.entries()) {
     save("variants", [id, size, colorCode].join("~"), { productId: id, size, colorCode, colorName, stock, active: true });
   }
 }
+if (paginationDemo) {
+  const template = documents.get("products/ao-thun-co-tron");
+  for (let i = 1; i <= 22; i++) {
+    const number = String(i).padStart(2, "0");
+    const id = "mau-phan-trang-" + number;
+    const name = "Mẫu phân trang " + number;
+    save("products", id, { ...template, name, nameKey: searchKey(name) });
+    const colorCode = i === 22 ? "den" : "trang";
+    save("variants", [id, "M", colorCode].join("~"), {
+      productId: id, size: "M", colorCode, colorName: colorCode === "den" ? "Đen" : "Trắng", stock: 2, active: true,
+    });
+  }
+}
 try {
   const refs = Array.from(documents.keys(), (path) => db.doc(path));
   if (live) {
@@ -78,7 +92,7 @@ try {
     for (const ref of refs) batch.set(ref, documents.get(ref.path));
     await batch.commit();
   }
-  console.log(`Bộ mẫu 2 danh mục và 4 sản phẩm đã sẵn sàng trong ${projectId}.`);
+  console.log(`Bộ mẫu 2 danh mục và ${paginationDemo ? 26 : 4} sản phẩm đã sẵn sàng trong ${projectId}.`);
 } finally {
   await db.terminate();
 }

@@ -96,6 +96,26 @@ test("FR-04 · finds matches beyond the first Firestore batch before paginating 
   assert.deepEqual(pages.flatMap(ids), Array.from({ length: 26 }, (_, i) => fixtureId(i + 1)));
 });
 
+test("FR-05 · paginates filtered results identically on the web and API and resets the page on a filter change", async () => {
+  const filters = { q: "mau gh", brand: "b", category: "ao", color: "trang", size: "M" };
+  const seen = [];
+  for (const page of [1, 2, 3]) {
+    const [api, web] = await Promise.all([searchCatalog(filters, page), searchCatalog(filters, page, { withOptions: true })]);
+    assert.deepEqual(ids(web), ids(api));
+    assert.equal(web.total, 25);
+    assert.equal(web.items.length, page < 3 ? 12 : 1);
+    assert.equal(web.hasNext, page < 3);
+    assert.equal(api.hasNext, web.hasNext);
+    seen.push(...ids(web));
+  }
+  assert.deepEqual(seen, Array.from({ length: 25 }, (_, index) => fixtureId(index + 1)));
+  const next = new URL(catalogUrl("/tim-kiem", filters, 2), "http://localhost");
+  assert.deepEqual(parseCatalogQuery(next.searchParams), { filters, page: 2, error: null });
+  const changed = new URL(catalogUrl("/tim-kiem", { ...filters, color: "den" }), next);
+  assert.equal(parseCatalogQuery(changed.searchParams).page, 1);
+  assert.deepEqual(ids(await searchCatalog({ ...filters, color: "den" })), [fixtureId(26)]);
+});
+
 test("FR-03 · backfills missing and stale keys without changing the product or rewriting valid keys", async () => {
   const source = (await db.doc("products/dam-do").get()).data();
   const legacy = db.doc("products/nhap-cu");
