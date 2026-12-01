@@ -1,6 +1,7 @@
 import { initializeApp } from "firebase-admin/app";
 import { getFirestore, Timestamp } from "firebase-admin/firestore";
 import { searchKey } from "../src/lib/catalog-query.mjs";
+import { measurements } from "../src/lib/size-chart.mjs";
 
 const [mode, target] = process.argv.slice(2);
 const emulator = process.env.FIRESTORE_EMULATOR_HOST;
@@ -53,10 +54,11 @@ for (const [i, sample] of samples.entries()) {
   const { id, alt, variants, ...product } = sample;
   const sizeChartId = product.brandId + "~" + product.categoryId;
   const isTop = product.categoryId === "ao";
+  const measureType = isTop ? "CHEST" : "WAIST";
   const bounds = isTop ? [84, 90, 96, 102] : [64, 70, 76, 82];
   save("sizeCharts", sizeChartId, {
-    brandId: product.brandId, categoryId: product.categoryId, measureType: isTop ? "CHEST" : "WAIST",
-    instruction: isTop ? "Đo vòng ngực ở vị trí rộng nhất." : "Đo vòng eo ở vị trí nhỏ nhất.",
+    brandId: product.brandId, categoryId: product.categoryId, measureType,
+    instruction: measurements[measureType].instruction,
     rows: ["S", "M", "L"].map((size, n) => ({ size, minCm: bounds[n], maxCm: bounds[n + 1] })),
   });
   save("products", id, {

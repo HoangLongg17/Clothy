@@ -101,3 +101,23 @@ test("FR-08 · a previously visible product returns a real 404 after being hidde
     }
   }
 });
+
+test("FR-09 · the measurement form uses the selected product's Firestore chart, unit and instructions", async () => {
+  const shirtChart = db.doc("sizeCharts/thuong-hieu-b~ao");
+  await shirtChart.update({ instruction: "Đo theo hướng dẫn riêng của áo sơ mi.",
+    rows: [{ size: "L", minCm: 97.5, maxCm: 103 }, { size: "M", minCm: 91.5, maxCm: 97.5 }] });
+  for (const [slug, label, guide, interval] of [
+    ["ao-thun-co-tron", "Vòng ngực", "phần đầy nhất của ngực", "90 đến dưới 96"],
+    ["ao-so-mi-xanh", "Vòng ngực", "hướng dẫn riêng của áo sơ mi", "91,5 đến dưới 97,5"],
+    ["quan-suong-nau", "Vòng eo", "phần nhỏ nhất của eo", "70 đến dưới 76"],
+  ]) {
+    const response = await page("/san-pham/" + slug + "?tu-van=size");
+    assert.equal(response.status, 200);
+    const main = response.html.split("</main>")[0].replaceAll("<!-- -->", "");
+    assert.ok(main.includes(label + " (cm)</label>"), slug);
+    assert.ok(main.includes(guide), slug);
+    assert.ok(main.includes(interval), slug);
+    assert.match(main, /inputMode="decimal"/i);
+  }
+  assert.equal((await page("/san-pham/khong-ton-tai?tu-van=size")).status, 404);
+});

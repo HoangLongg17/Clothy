@@ -3,10 +3,11 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { getProduct } from "@/lib/server/catalog";
 import { productMetadata } from "@/lib/server/product-metadata.mjs";
-import { parseCatalogQuery } from "@/lib/catalog-query.mjs";
+import { catalogUrl, parseCatalogQuery } from "@/lib/catalog-query.mjs";
 import { Breadcrumbs, Icon, Price } from "@/components/shop-ui";
 import ProductGallery from "@/components/product-gallery";
 import ProductChoices from "@/components/product-choices";
+import ProductSizing from "@/components/product-sizing";
 
 // Share the published product between the head and body for this request only.
 const readPageProduct = cache(async (slug) => {
@@ -24,7 +25,12 @@ export async function generateMetadata({ params }) {
 export default async function ProductPage({ params, searchParams }) {
   const { slug } = await params;
   const product = await readPageProduct(slug);
-  const { filters } = parseCatalogQuery(await searchParams);
+  const query = await searchParams;
+  const { filters } = parseCatalogQuery(query);
+  if (query["tu-van"] === "size") {
+    const returnHref = catalogUrl("/san-pham/" + slug, { size: filters.size, color: filters.color });
+    return <ProductSizing product={product} returnHref={returnHref} />;
+  }
   const emulator = process.env.FIRESTORE_EMULATOR_HOST && /^demo-/.test(process.env.FIREBASE_PROJECT_ID)
     ? { projectId: process.env.FIREBASE_PROJECT_ID, host: process.env.FIREBASE_AUTH_EMULATOR_HOST || "127.0.0.1:9099" } : null;
   const categoryUrl = "/danh-muc/" + product.categoryId;

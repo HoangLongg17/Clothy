@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { colorSwatches, productOptions } from "@/lib/product-options.mjs";
+import { Icon } from "./shop-ui";
 import ProductSizeChart from "./product-size-chart";
 import ProductAddButton from "./product-add-button";
 
@@ -43,7 +45,12 @@ export default function ProductChoices({ slug, name, brand, variants, soldOut, c
       </label>)}</div>
     </fieldset>
     <div className="size-choice-row">
-      <ProductSizeChart chart={chart} name={name} brand={brand} />
+      <div className="size-help">
+        <ProductSizeChart chart={chart} name={name} brand={brand} />
+        <Link className="text-link" href={{ pathname: "/san-pham/" + slug, query: { "tu-van": "size", size, color } }}>
+          Tư vấn chọn size <Icon name="right" />
+        </Link>
+      </div>
       <fieldset className="choice-group" disabled={busy}>
         <legend>Kích cỡ</legend>
         <div className="choice-list">{sizes.map((value) => <label className="size-choice" key={value}>
