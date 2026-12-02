@@ -7,7 +7,7 @@ import { catalogDb } from "../firebase-admin.js";
 const HOME_LIMIT = 8;
 export const PAGE_SIZE = 12;
 const CANDIDATE_BATCH = 20;
-const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+export const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const photoPattern = /^[\w-]+(?:[.][\w-]+)*\.(?:avif|webp|jpe?g|png)$/i;
 export { searchKey };
 

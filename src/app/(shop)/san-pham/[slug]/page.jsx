@@ -29,7 +29,7 @@ export default async function ProductPage({ params, searchParams }) {
   const { filters } = parseCatalogQuery(query);
   if (query["tu-van"] === "size") {
     const returnHref = catalogUrl("/san-pham/" + slug, { size: filters.size, color: filters.color });
-    return <ProductSizing product={product} returnHref={returnHref} />;
+    return <ProductSizing product={product} colorCode={filters.color || null} returnHref={returnHref} />;
   }
   const emulator = process.env.FIRESTORE_EMULATOR_HOST && /^demo-/.test(process.env.FIREBASE_PROJECT_ID)
     ? { projectId: process.env.FIREBASE_PROJECT_ID, host: process.env.FIREBASE_AUTH_EMULATOR_HOST || "127.0.0.1:9099" } : null;

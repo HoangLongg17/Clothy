@@ -1,4 +1,4 @@
-import { formatCm } from "@/lib/size-chart.mjs";
+import { formatSizeRange } from "@/lib/size-chart.mjs";
 
 export default function SizeTable({ rows, measurement, showCaption = false }) {
   if (!rows.length) return <p>Bảng số đo đang được cập nhật.</p>;
@@ -9,7 +9,7 @@ export default function SizeTable({ rows, measurement, showCaption = false }) {
     </thead>
     <tbody>{rows.map((row, index) => <tr key={row.size}>
       <th scope="row">{row.size}</th>
-      <td>{formatCm(row.minCm)} đến {index < rows.length - 1 && "dưới "}{formatCm(row.maxCm)}</td>
+      <td>{formatSizeRange(row, index === rows.length - 1)}</td>
     </tr>)}</tbody>
   </table>;
 }
