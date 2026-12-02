@@ -10,7 +10,11 @@
     "seed:catalog": "node scripts/seed-catalog.mjs",
     "catalog:sync-keys": "node --conditions=react-server --env-file-if-exists=.env.local scripts/sync-catalog-name-keys.mjs",
     "test:catalog": "node --conditions=react-server --test tests/integration/*.test.mjs",
-    "test:product-pages": "node --test tests/http/product-pages.test.mjs"
+    "test:product-pages": "node --test tests/http/product-pages.test.mjs",
+    "account:role": "node --conditions=react-server --env-file-if-exists=.env.local scripts/account-role.mjs",
+    "test:accounts-admin": "node --test tests/http/accounts-admin.test.mjs",
+    "demo": "npm exec --yes --package=firebase-tools@15.37.0 -- firebase emulators:exec --project demo-clothy --only auth,firestore \"npm run demo:web\"",
+    "demo:web": "node scripts/demo-web.mjs"
   },
   "dependencies": {
     "firebase": "^13.4.0",

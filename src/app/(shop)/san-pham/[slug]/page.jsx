@@ -1,3 +1,4 @@
+import { webAuthEmulator } from "@/lib/server/auth-emulator";
 import { cache } from "react";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
@@ -31,8 +32,7 @@ export default async function ProductPage({ params, searchParams }) {
     const returnHref = catalogUrl("/san-pham/" + slug, { size: filters.size, color: filters.color });
     return <ProductSizing product={product} colorCode={filters.color || null} returnHref={returnHref} />;
   }
-  const emulator = process.env.FIRESTORE_EMULATOR_HOST && /^demo-/.test(process.env.FIREBASE_PROJECT_ID)
-    ? { projectId: process.env.FIREBASE_PROJECT_ID, host: process.env.FIREBASE_AUTH_EMULATOR_HOST || "127.0.0.1:9099" } : null;
+  const emulator = webAuthEmulator();
   const categoryUrl = "/danh-muc/" + product.categoryId;
   return (
     <div className="shell product-detail">

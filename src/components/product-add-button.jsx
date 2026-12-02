@@ -7,11 +7,9 @@ import { Icon } from "./shop-ui";
 
 export default function ProductAddButton({ slug, name, variant, emulator, busy, setBusy }) {
   const router = useRouter();
-  const login = useRef(null);
   const pending = useRef(null);
   const submitting = useRef(false);
   const [feedback, setFeedback] = useState(null);
-  const [loginError, setLoginError] = useState("");
   const [signedIn, setSignedIn] = useState(false);
   const available = variant && variant.stock > 0;
   const message = feedback?.sku === variant?.id ? feedback?.text : "";
@@ -33,6 +31,12 @@ export default function ProductAddButton({ slug, name, variant, emulator, busy, 
     return () => { mounted = false; unsubscribe?.(); };
   }, [emulator]);
 
+  function openLogin() {
+    const choice = new URLSearchParams({ size: variant.size, color: variant.colorCode });
+    const target = "/san-pham/" + slug + "?" + choice.toString();
+    router.push("/tai-khoan/dang-nhap?returnTo=" + encodeURIComponent(target));
+  }
+
   async function add() {
     if (!available || submitting.current) return;
     submitting.current = true;
@@ -51,27 +55,28 @@ export default function ProductAddButton({ slug, name, variant, emulator, busy, 
           router.refresh();
           return;
         }
-        setLoginError("");
-        login.current.showModal();
+        openLogin();
         return;
       }
       const token = await user.getIdToken();
       let request = pending.current;
       if (!request || request.uid !== user.uid || request.sku !== variant.id) {
-        const state = await prepareCartAddition(token);
+        let state = await prepareCartAddition(token);
+        if (state.code === "AUTH_REQUIRED") state = await prepareCartAddition(await user.getIdToken(true));
         if (!state.ok) {
           setMessage(state.message);
-          if (state.code === "AUTH_REQUIRED") login.current.showModal();
+          if (state.code === "AUTH_REQUIRED") openLogin();
           return;
         }
         request = { uid: user.uid, sku: variant.id, revision: state.revision };
         pending.current = request;
       }
-      const result = await confirmCartAddition(token, slug, request.sku, request.revision, variant.stock);
+      let result = await confirmCartAddition(token, slug, request.sku, request.revision, variant.stock);
+      if (result.code === "AUTH_REQUIRED") result = await confirmCartAddition(await user.getIdToken(true), slug, request.sku, request.revision, variant.stock);
       if (result.code !== "RETRY") pending.current = null;
       if (!result.ok) {
         setMessage(result.message);
-        if (result.code === "AUTH_REQUIRED") login.current.showModal();
+        if (result.code === "AUTH_REQUIRED") openLogin();
         if (["UNAVAILABLE", "STOCK_CHANGED", "LIMIT"].includes(result.code)) router.refresh();
         return;
       }
@@ -80,33 +85,6 @@ export default function ProductAddButton({ slug, name, variant, emulator, busy, 
       setMessage("Chưa nhận được xác nhận. Bạn có thể thử lại.");
     } finally {
       submitting.current = false;
-      setBusy(false);
-    }
-  }
-
-  async function signIn(event) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const data = new FormData(form);
-    setBusy(true);
-    setLoginError("");
-    try {
-      const { storefrontAuth, signInWithEmailAndPassword } = await import("@/lib/firebase-client");
-      const auth = await storefrontAuth(emulator);
-      await signInWithEmailAndPassword(auth, data.get("email").trim(), data.get("password"));
-      login.current.close();
-      setMessage("Đã đăng nhập. Chọn Thêm vào giỏ để xác nhận lựa chọn của bạn.");
-      router.refresh();
-    } catch (error) {
-      const serviceErrors = {
-        "auth/network-request-failed": "Chưa kết nối được dịch vụ đăng nhập. Vui lòng thử lại.",
-        "auth/operation-not-allowed": "Cửa hàng chưa bật đăng nhập bằng email và mật khẩu.",
-        "auth/configuration-not-found": "Cửa hàng chưa cấu hình dịch vụ đăng nhập.",
-        "auth/too-many-requests": "Đã thử đăng nhập nhiều lần. Vui lòng thử lại sau.",
-      };
-      setLoginError(serviceErrors[error.code] ?? "Chưa thể đăng nhập. Vui lòng kiểm tra email và mật khẩu.");
-    } finally {
-      form.elements.password.value = "";
       setBusy(false);
     }
   }
@@ -132,17 +110,5 @@ export default function ProductAddButton({ slug, name, variant, emulator, busy, 
     </button>
     <div className="purchase-feedback" role="status">{message}</div>
     {signedIn && <button type="button" className="account-switch text-link" onClick={leaveAccount} disabled={busy}>Đăng xuất</button>}
-    <dialog ref={login} className="product-dialog" aria-labelledby="purchase-login-title"
-      onClose={() => { login.current.querySelector("form").reset(); setLoginError(""); }}>
-      <h2 id="purchase-login-title">Đăng nhập</h2>
-      {variant && <p>Đăng nhập để thêm {name}, size {variant.size}, màu {variant.colorName} vào giỏ.</p>}
-      <form onSubmit={signIn} className="purchase-login">
-        <label>Email<input type="email" name="email" autoComplete="username" required maxLength={254} /></label>
-        <label>Mật khẩu<input type="password" name="password" autoComplete="current-password" required /></label>
-        {loginError && <p role="alert">{loginError}</p>}
-        <button className="button" disabled={busy}>Đăng nhập</button>
-        <button className="text-link" type="button" onClick={() => login.current.close()}>Quay lại sản phẩm</button>
-      </form>
-    </dialog>
   </>;
 }

@@ -22,7 +22,7 @@ export default function ShopLayout({ children }) {
     <footer className="shop-footer">
       <div className="shell footer-inner">
         <div><Brand /><p>Thời trang thường nhật</p></div>
-        <nav aria-label="Cuối trang"><Link href="/danh-muc">Danh mục</Link><span aria-hidden="true">/</span><Link href="/tim-kiem">Tìm kiếm</Link></nav>
+        <nav aria-label="Cuối trang"><Link href="/danh-muc">Danh mục</Link><span aria-hidden="true">/</span><Link href="/tai-khoan">Tài khoản</Link><span aria-hidden="true">/</span><Link href="/tai-khoan/don-hang">Đơn hàng</Link></nav>
       </div>
     </footer>
   </>;

@@ -29,13 +29,13 @@ export default function ShopHeader({ categories }) {
           }
         }}>
           <summary aria-label="Danh mục sản phẩm"><Icon name="menu" /></summary>
-          <nav aria-label="Danh mục trên điện thoại">{navLinks}</nav>
+          <nav aria-label="Danh mục trên điện thoại">{navLinks}<Link href="/tai-khoan" onClick={() => { menu.current.open = false; }}>Tài khoản</Link></nav>
         </details>
         <Brand />
         <nav className="main-nav" aria-label="Danh mục">{navLinks}</nav>
         <div className="utilities">
           <Link href={searchHref} className="utility" aria-label="Tìm kiếm"><Icon name="search" /><span>Tìm kiếm</span></Link>
-          <span className="utility account unavailable" aria-disabled="true" title="Tài khoản chưa khả dụng"><Icon name="user" /><span>Tài khoản</span></span>
+          <Link href="/tai-khoan" className="utility account" aria-label="Tài khoản"><Icon name="user" /><span>Tài khoản</span></Link>
           <span className="utility unavailable" role="img" aria-label="Giỏ hàng chưa khả dụng" title="Giỏ hàng chưa khả dụng"><Icon name="bag" /><span>Giỏ hàng</span></span>
         </div>
       </div>
