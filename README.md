@@ -16,58 +16,7 @@ npm ci
 
 Từ đây, mọi lệnh đều chạy **trong thư mục có `package.json` và `firebase.json`**. Nếu đã có bản clone tại `D:\Clothy\clothy`, mở terminal ngay tại đó. Có thể gõ `code .` để mở đúng thư mục trong VS Code.
 
-## 2. Chạy lần đầu bằng Firebase Emulator
-
-Cách này chạy web, Firestore và đăng nhập trên máy bạn. Bạn có thể bắt đầu ngay sau `npm ci`, kể cả khi chưa có `.env.local` hoặc quyền truy cập Firebase của nhóm.
-
-**Terminal 1 — khởi động Firestore và Authentication**
-
-```sh
-npx --yes firebase-tools@15.36.0 emulators:start --only "firestore,auth" --project demo-clothy
-```
-
-Giữ cửa sổ này mở. Khi thấy `All emulators ready!`, bạn có thể xem dữ liệu và tài khoản tại [Emulator UI](http://127.0.0.1:4000). Firestore dùng cổng `18086`, Authentication dùng `9099` theo [firebase.json](./firebase.json).
-
-**Terminal 2 — nạp sản phẩm và chạy web**
-
-Mở terminal thứ hai trong **cùng thư mục**. Chọn khối lệnh tương ứng với hệ điều hành.
-
-**Windows PowerShell**
-
-```powershell
-$env:FIREBASE_PROJECT_ID = "demo-clothy"
-$env:FIRESTORE_EMULATOR_HOST = "127.0.0.1:18086"
-$env:FIREBASE_AUTH_EMULATOR_HOST = "127.0.0.1:9099"
-npm run seed:catalog
-npm run dev
-```
-
-**macOS / Linux**
-
-```sh
-export FIREBASE_PROJECT_ID=demo-clothy
-export FIRESTORE_EMULATOR_HOST=127.0.0.1:18086
-export FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099
-npm run seed:catalog
-npm run dev
-```
-
-Mở [CLOTHY trên localhost:3000](http://localhost:3000). Bạn sẽ thấy hai danh mục **Áo**, **Quần** và bốn sản phẩm, trong đó **Áo thun cổ tròn** có giá **200.000 ₫** và **Áo sơ mi xanh** có nhãn **Hết hàng**. Có thể xem số lượng từng biến thể trong collection `variants` ở Emulator UI.
-
-- **Mở lại dự án.** Các biến môi trường trên chỉ có hiệu lực trong terminal đã đặt chúng. Mỗi lần mở terminal mới, đặt lại ba biến trước khi chạy lệnh. `Ctrl+C` dừng tiến trình trong cửa sổ hiện tại.
-- **Giữ dữ liệu và tài khoản qua lần khởi động sau.** Mặc định Emulator dùng bộ nhớ tạm. Muốn lưu dữ liệu, ngay từ lần khởi động cần lưu, thêm `--export-on-exit=../clothy-emulator-data` vào lệnh ở Terminal 1 và dừng bằng `Ctrl+C`. Những lần sau, thêm cả `--import=../clothy-emulator-data` và `--export-on-exit=../clothy-emulator-data`. Sau khi nhập lại dữ liệu đã lưu, có thể chạy thẳng `npm run dev`. [Nhập và xuất dữ liệu Emulator](https://firebase.google.com/docs/emulator-suite/install_and_configure#start_up_emulators)
-- **Thử phân trang.** Trong Terminal 2, trước khi chạy web hoặc sau khi dừng web bằng `Ctrl+C`, chạy `npm run seed:catalog -- --pagination-demo`. Lệnh tạo thêm 22 mẫu để có 26 sản phẩm trên ba trang. Tìm “mẫu phân trang” rồi lọc màu Đen sẽ còn **Mẫu phân trang 22**. Chạy lại lệnh seed cơ bản sẽ ghi lại bốn mẫu gốc và giữ các mẫu phân trang đã thêm.
-
-### Thử đăng nhập và thêm vào giỏ
-
-Bộ dữ liệu mẫu chỉ tạo hàng hóa. Để thử giỏ hàng bằng một tài khoản của riêng bạn trên Emulator, làm lần lượt như sau.
-
-1. Trong [Emulator UI](http://127.0.0.1:4000), mở **Authentication → Add user**, nhập email và mật khẩu thử nghiệm rồi sao chép **UID** của tài khoản vừa tạo.
-2. Mở **Firestore** trong cùng giao diện. Tạo collection `users`, tạo document có **Document ID đúng bằng UID**. Thêm hai trường `status` kiểu **string** với giá trị `ACTIVE` và `cartRevision` kiểu **number** với giá trị `0`.
-3. Mở [Áo thun cổ tròn, size M, màu đen](http://localhost:3000/san-pham/ao-thun-co-tron?size=M&color=den). Bấm **Thêm vào giỏ**, đăng nhập bằng tài khoản vừa tạo, rồi bấm **Thêm vào giỏ** lần nữa để xác nhận.
-4. Khi trang báo **Đã thêm**, xem document `users/{uid}/cart/{variantId}` trong Firestore. Mỗi lần thêm thành công tăng `quantity` một chiếc và tăng `cartRevision` của hồ sơ. Thao tác này giữ nguyên số tồn của SKU.
-
-## 3. Chạy với Firebase thật của nhóm
+## 2. Chạy với Firebase thật của nhóm
 
 Dùng chế độ này khi cần xem dữ liệu chung trên `clothy-291106`. Mở **terminal mới** để hai biến `FIRESTORE_EMULATOR_HOST` và `FIREBASE_AUTH_EMULATOR_HOST` của phiên demo không còn hiệu lực. Thành viên đã có quyền có thể kết nối trực tiếp với dữ liệu hiện có. [Firestore của CLOTHY](https://console.firebase.google.com/project/clothy-291106/firestore/databases/-default-/data)
 
@@ -86,9 +35,9 @@ Dùng chế độ này khi cần xem dữ liệu chung trên `clothy-291106`. M�
 
    - **Tệp tài khoản dịch vụ được cấp quyền.** Lưu JSON ngoài thư mục Git, rồi thêm `GOOGLE_APPLICATION_CREDENTIALS=C:/duong-dan/clothy-admin.json` vào `.env.local` với đường dẫn thật trên máy bạn. Để trống `FIREBASE_CLIENT_EMAIL` và `FIREBASE_PRIVATE_KEY`.
    - **Thông tin tài khoản dịch vụ qua biến môi trường.** Điền `FIREBASE_CLIENT_EMAIL` và `FIREBASE_PRIVATE_KEY` từ thông tin được cấp, để `GOOGLE_APPLICATION_CREDENTIALS` trống. Khi lưu khóa trên một dòng trong `.env.local`, đặt giá trị trong dấu ngoặc kép và giữ các ký tự xuống dòng `\n`.
-   - **Tài khoản Google đã được cấp quyền của dự án.** Để trống các biến tài khoản dịch vụ và chạy `gcloud auth application-default login` để tạo Application Default Credentials (ADC) cho việc đọc danh mục. Khi dùng ADC cá nhân cho cả Firebase Authentication, làm theo hướng dẫn OAuth Desktop của Firebase. [Cấu hình ADC](https://docs.cloud.google.com/docs/authentication/set-up-adc-local-dev-environment) · [Firebase Admin SDK](https://firebase.google.com/docs/admin/setup#test-with-gcloud-end-user-credentials)
+   - **Tài khoản Google đã được cấp quyền của dự án. (khuyến nghị)** Để trống các biến tài khoản dịch vụ và chạy `gcloud auth application-default login` để tạo Application Default Credentials (ADC) cho việc đọc danh mục. Khi dùng ADC cá nhân cho cả Firebase Authentication, làm theo hướng dẫn OAuth Desktop của Firebase. [Cấu hình ADC](https://docs.cloud.google.com/docs/authentication/set-up-adc-local-dev-environment) · [Firebase Admin SDK](https://firebase.google.com/docs/admin/setup#test-with-gcloud-end-user-credentials)
 
-4. Chạy `npm run dev`, rồi mở [trang chủ](http://localhost:3000). Để thử thêm vào giỏ trên dự án thật, cần bật **Email/Password** trong Firebase Authentication, có tài khoản với hồ sơ `users/{uid}.status = ACTIVE` và quyền máy chủ để xác minh người dùng, đọc sản phẩm, ghi giỏ hàng.
+4. Chạy `npm run dev`, rồi mở [trang chủ](http://localhost:3000) lệnh này dùng trong khi đang code. Để thử thêm vào giỏ trên dự án thật, cần bật **Email/Password** trong Firebase Authentication, có tài khoản với hồ sơ `users/{uid}.status = ACTIVE` và quyền máy chủ để xác minh người dùng, đọc sản phẩm, ghi giỏ hàng. Lệnh `npm run build` để biên dịch bản production và `npm start` để tiến hành chạy project bản production đã build.
 
 `.env.local` chứa cấu hình riêng của từng máy và được Git bỏ qua. Giữ tệp JSON và khóa riêng bên ngoài repo. Chỉ các biến cấu hình Web App mới mang tiền tố `NEXT_PUBLIC_`.
 
