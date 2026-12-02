@@ -1,96 +1,158 @@
 # CLOTHY
 
-Website thời trang tiếng Việt dùng Next.js App Router, Node.js 24 và Cloud Firestore. Trang chủ hiển thị danh mục đang hoạt động và tối đa tám sản phẩm mới công bố. Mỗi thẻ dẫn đến trang sản phẩm. Trang danh mục giữ nguyên đường dẫn khi tải lại và hiển thị nhãn **Hết hàng** khi mọi biến thể hoạt động đều hết tồn.
+CLOTHY là website thời trang tiếng Việt dùng Next.js App Router, React và Firebase. Khách có thể duyệt, tìm và lọc sản phẩm, xem tồn kho theo size và màu, nhận tư vấn size theo số đo và đăng nhập để thêm hàng vào giỏ. Giao diện ưu tiên máy tính và tự điều chỉnh khi mở bằng trình duyệt điện thoại. [Thiết kế trên Figma](https://www.figma.com/design/xNswHWpk6qQyogCiYlUA0l/Clothy?node-id=0-1)
 
-## Chạy với dữ liệu của cửa hàng
+## 1. Clone và cài đặt
 
-Trong PowerShell, mở thư mục chứa `package.json`. Nếu đây là bản sao mới, chạy `npm ci` và sao chép `.env.example` thành `.env.local`. Đặt `FIREBASE_PROJECT_ID` và `NEXT_PUBLIC_FIREBASE_PROJECT_ID` thành `clothy-291106`.
+Cài **Git**, **Node.js 24.x** (kèm npm và npx) và **JDK 21 trở lên** nếu dùng Firebase Emulator. Lần cài đầu cần Internet để tải các gói và bộ giả lập. Có thể kiểm tra bằng `git --version`, `node -v`, `npm -v` và `java -version`. [Cài Node.js](https://nodejs.org/en/download) · [Yêu cầu của Firebase Emulator](https://firebase.google.com/docs/emulator-suite/install_and_configure)
 
-Máy chủ hỗ trợ Google Application Default Credentials (ADC), tệp tài khoản dịch vụ qua `GOOGLE_APPLICATION_CREDENTIALS`, hoặc cặp `FIREBASE_CLIENT_EMAIL` và `FIREBASE_PRIVATE_KEY`. Với ADC, để trống hai biến của cặp khóa. Duyệt hàng dùng quyền đọc các collection `categories`, `brands`, `sizeCharts`, `products` và `variants`. Khi khách xác nhận thêm hàng, máy chủ cần xác minh tài khoản Firebase và ghi giỏ của UID đó trong Firestore.
+Mở terminal tại thư mục bạn muốn chứa dự án, rồi chạy trên nhánh mặc định `main`.
 
-```powershell
-npm run dev
+```sh
+git clone https://github.com/HoangLongg17/Clothy.git
+cd Clothy
+npm ci
 ```
 
-Mở [trang chủ](http://localhost:3000). Các điểm vào khác gồm `/danh-muc`, `/danh-muc/{slug}`, `/tim-kiem` và `/san-pham/{slug}`. Website hiển thị trạng thái trống khi cơ sở dữ liệu chưa có hàng. Đặt ảnh đại diện trong `public/images` và tham chiếu tên tệp bằng `products/{slug}.images[0].file`. Trường `alt` chứa mô tả ảnh.
+Từ đây, mọi lệnh đều chạy **trong thư mục có `package.json` và `firebase.json`**. Nếu đã có bản clone tại `D:\Clothy\clothy`, mở terminal ngay tại đó. Có thể gõ `code .` để mở đúng thư mục trong VS Code.
 
-## Tìm và lọc sản phẩm
+## 2. Chạy lần đầu bằng Firebase Emulator
 
-Ở `/tim-kiem`, nhập ` AO   TH ` để tìm **Áo thun cổ tròn**. Hệ thống tìm từ đầu tên, bỏ dấu tiếng Việt, chuẩn hóa khoảng trắng và nhận tối đa 80 ký tự. Có thể kết hợp từ khóa với một danh mục, một thương hiệu, một size và một màu. Trong danh mục Áo, chọn Thương hiệu A, M và Đen để thấy Áo thun cổ tròn. Áo khoác nhẹ có M trắng và L đen nên không xuất hiện với tổ hợp này.
+Cách này chạy web, Firestore và đăng nhập trên máy bạn. Bạn có thể bắt đầu ngay sau `npm ci`, kể cả khi chưa có `.env.local` hoặc quyền truy cập Firebase của nhóm.
 
-Đường dẫn giữ các điều kiện khi tải lại hoặc chia sẻ. Mỗi nhãn điều kiện cho phép bỏ riêng lựa chọn đó. **Xóa bộ lọc** trả về danh sách ban đầu của màn hình đang mở. Trên màn hình nhỏ, mở các lựa chọn bằng nút **Bộ lọc**.
+**Terminal 1 — khởi động Firestore và Authentication**
 
-Trang web và `GET /api/products` dùng chung truy vấn. API nhận `q`, `category`, `brand`, `size`, `color` và `page`. Kết quả có `items`, `page`, `pageSize` (12) và `hasNext`. Ví dụ [xem kết quả JSON cho M đen](http://localhost:3000/api/products?category=ao&brand=thuong-hieu-a&size=M&color=den). Tham số không hợp lệ trả HTTP 400 cùng tên trường cần sửa.
-
-Firestore dùng `products.nameKey` và các chỉ mục trong `firestore.indexes.json`. Khi dùng dự án Firebase mới, tạo các chỉ mục này và đợi trạng thái **Ready**. Khi nhập hoặc đổi tên hàng bằng công cụ ngoài ứng dụng, chạy `npm run catalog:sync-keys` để bổ sung hoặc sửa khóa tìm kiếm theo tên hiện hành.
-
-## Phân trang và chi tiết sản phẩm
-
-Danh mục và tìm kiếm hiển thị tối đa 12 sản phẩm mỗi trang sau khi lọc. Các mẫu trùng tên chuẩn hóa được xếp theo mã sản phẩm. Chuyển trang giữ nguyên điều kiện trong URL. Đổi từ khóa, danh mục, thương hiệu, size hoặc màu trở về trang đầu.
-
-Mở `/san-pham/ao-thun-co-tron?size=M&color=den` để thử chọn màu và kích cỡ. Nút **Xem bảng size** mở bảng của đúng thương hiệu và danh mục. Trang đọc ảnh và mô tả từ sản phẩm. Khi có nhiều ảnh, chọn ảnh thu nhỏ để đổi ảnh chính. API công khai `GET /api/products/{slug}` trả chi tiết, bảng size và các biến thể hoạt động. Sản phẩm ẩn hoặc không tồn tại trả HTTP 404.
-
-**Thêm vào giỏ** yêu cầu một biến thể còn hàng. Khách đăng nhập bằng tài khoản Firebase Email/Password đang có hồ sơ `users/{uid}` với `status = ACTIVE`, rồi xác nhận lại trên trang sản phẩm. Mỗi lần xác nhận thêm một chiếc vào dòng đúng SKU. Máy chủ đọc lại trạng thái công bố và tồn kho trong giao dịch, cập nhật số lượng và `cartRevision`. Tồn kho chỉ thay đổi ở bước đặt đơn.
-
-## Sản phẩm hết hàng và đường dẫn chính thức
-
-Sản phẩm đã công bố và còn biến thể hoạt động vẫn mở được khi toàn bộ số tồn bằng 0. Ví dụ, tìm **Áo sơ mi xanh** để thấy nhãn **Hết hàng** trên thẻ và xem ảnh, giá, bảng size trên trang chi tiết. Lọc theo tên hoặc thương hiệu vẫn thấy mẫu này. Khi chọn size hoặc màu, kết quả chỉ giữ sản phẩm có biến thể phù hợp còn hàng.
-
-Trang `/san-pham/{slug}` trả tiêu đề và mô tả riêng trong phần `<head>` của HTML. Trên Firestore, điền `products/{slug}.metaDescription` bằng mô tả tiếng Việt dài 50–160 ký tự. Với dữ liệu cũ thiếu trường này, trang tạo mô tả từ tên, thương hiệu và nội dung sản phẩm. Sản phẩm ẩn hoặc không tồn tại trả HTTP 404.
-
-Canonical luôn dùng đường dẫn sản phẩm, bỏ các tham số như size và màu. Khi triển khai Vercel, ứng dụng tự dùng `VERCEL_PROJECT_PRODUCTION_URL` cả ở bản Preview. Nếu cửa hàng có tên miền HTTPS riêng, đặt `SITE_ORIGIN` thành địa chỉ đó. Ở máy cá nhân, `SITE_ORIGIN=http://localhost:3000` dùng để xem thử canonical. Nếu tắt biến hệ thống của Vercel, hãy cấu hình `SITE_ORIGIN` bằng tên miền chính thức trên Vercel.
-
-## Tư vấn chọn size
-
-Từ trang sản phẩm, chọn **Tư vấn chọn size**. Bảng và cách đo lấy từ `products/{slug}.sizeChartId` theo thương hiệu và danh mục. Áo dùng vòng ngực, quần dùng vòng eo. Nút **Xem bảng size** trên trang sản phẩm mở nhanh cùng bảng này.
-
-Nhập từ 40 đến 200 cm với tối đa một chữ số lẻ rồi chọn **Xem gợi ý size**. Với Áo thun cổ tròn, `95,5` và `95.5` đều cho size M. Cả 96 và 102 cm đều thuộc size L. Nếu số đo rơi vào khoảng trống hoặc ngoài bảng, màn hình mời khách xem lại cách đo.
-
-Kết quả cho biết khoảng đo và tồn kho theo màu đang chọn. Nếu màu đó hết, khách có thể chọn màu khác còn hàng trong cùng size. Mỗi nút **Chọn size** mở lại sản phẩm với đúng size và màu để khách xác nhận mua.
-
-API công khai `POST /api/size-advice` nhận JSON gồm `productId`, `measurementCm` và `colorCode` tùy chọn. Mỗi lần gửi đọc bảng size và các SKU đang hoạt động trên Firestore. Kết quả khớp có `size`, `range`, `reason`, `selectedColor` và `availableColors`. Số đo chỉ dùng cho yêu cầu hiện tại. Định dạng sai trả HTTP 400 kèm tên trường, sản phẩm ẩn trả 404. Số đo hợp lệ ngoài các khoảng trả HTTP 200 với trạng thái `NO_MATCH`.
-
-## Chạy với bốn sản phẩm mẫu trên Emulator
-
-Cần Java 21 trở lên. Từ thư mục dự án, khởi động Firestore Emulator trong một cửa sổ PowerShell.
-
-```powershell
-npx firebase-tools emulators:start --only firestore --project demo-clothy
+```sh
+npx --yes firebase-tools@15.36.0 emulators:start --only "firestore,auth" --project demo-clothy
 ```
 
-Trong cửa sổ PowerShell thứ hai, chạy các lệnh sau. Bộ mẫu có hai danh mục Áo và Quần. Áo thun cổ tròn có giá 200.000 ₫ và Áo sơ mi xanh có tồn bằng 0.
+Giữ cửa sổ này mở. Khi thấy `All emulators ready!`, bạn có thể xem dữ liệu và tài khoản tại [Emulator UI](http://127.0.0.1:4000). Firestore dùng cổng `18086`, Authentication dùng `9099` theo [firebase.json](./firebase.json).
+
+**Terminal 2 — nạp sản phẩm và chạy web**
+
+Mở terminal thứ hai trong **cùng thư mục**. Chọn khối lệnh tương ứng với hệ điều hành.
+
+**Windows PowerShell**
 
 ```powershell
-$env:FIRESTORE_EMULATOR_HOST = "127.0.0.1:18086"
 $env:FIREBASE_PROJECT_ID = "demo-clothy"
+$env:FIRESTORE_EMULATOR_HOST = "127.0.0.1:18086"
+$env:FIREBASE_AUTH_EMULATOR_HOST = "127.0.0.1:9099"
 npm run seed:catalog
 npm run dev
 ```
 
-Lệnh nạp mẫu mặc định dùng Emulator. Chạy lại sẽ khôi phục các bản ghi mẫu trên Emulator. Để trở lại dữ liệu thật, mở cửa sổ PowerShell mới và chạy website với `.env.local`.
+**macOS / Linux**
 
-Để thử trang 2 và 3, khởi động Emulator bằng `npx firebase-tools emulators:start --only firestore,auth --project demo-fr0506`. Trong một cửa sổ PowerShell khác, chạy các lệnh sau. Tùy chọn `--pagination-demo` tạo 26 sản phẩm trong Emulator. Tìm “mẫu phân trang” rồi chọn Đen sẽ ra mẫu số 22.
-
-```powershell
-$env:FIRESTORE_EMULATOR_HOST = "127.0.0.1:18086"
-$env:FIREBASE_AUTH_EMULATOR_HOST = "127.0.0.1:9099"
-$env:FIREBASE_PROJECT_ID = "demo-fr0506"
-npm run seed:catalog -- --pagination-demo
+```sh
+export FIREBASE_PROJECT_ID=demo-clothy
+export FIRESTORE_EMULATOR_HOST=127.0.0.1:18086
+export FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099
+npm run seed:catalog
 npm run dev
 ```
 
-Khi cần khởi tạo bộ mẫu trên Firestore thật bằng ADC, chạy `node --env-file=.env.local scripts/seed-catalog.mjs --init-project clothy-291106`. Lệnh yêu cầu tên dự án khớp cấu hình, tạo các bản ghi trong một giao dịch và giữ nguyên dữ liệu khi bộ mẫu đã tồn tại.
+Mở [CLOTHY trên localhost:3000](http://localhost:3000). Bạn sẽ thấy hai danh mục **Áo**, **Quần** và bốn sản phẩm, trong đó **Áo thun cổ tròn** có giá **200.000 ₫** và **Áo sơ mi xanh** có nhãn **Hết hàng**. Có thể xem số lượng từng biến thể trong collection `variants` ở Emulator UI.
 
-## Kiểm tra
+- **Mở lại dự án.** Các biến môi trường trên chỉ có hiệu lực trong terminal đã đặt chúng. Mỗi lần mở terminal mới, đặt lại ba biến trước khi chạy lệnh. `Ctrl+C` dừng tiến trình trong cửa sổ hiện tại.
+- **Giữ dữ liệu và tài khoản qua lần khởi động sau.** Mặc định Emulator dùng bộ nhớ tạm. Muốn lưu dữ liệu, ngay từ lần khởi động cần lưu, thêm `--export-on-exit=../clothy-emulator-data` vào lệnh ở Terminal 1 và dừng bằng `Ctrl+C`. Những lần sau, thêm cả `--import=../clothy-emulator-data` và `--export-on-exit=../clothy-emulator-data`. Sau khi nhập lại dữ liệu đã lưu, có thể chạy thẳng `npm run dev`. [Nhập và xuất dữ liệu Emulator](https://firebase.google.com/docs/emulator-suite/install_and_configure#start_up_emulators)
+- **Thử phân trang.** Trong Terminal 2, trước khi chạy web hoặc sau khi dừng web bằng `Ctrl+C`, chạy `npm run seed:catalog -- --pagination-demo`. Lệnh tạo thêm 22 mẫu để có 26 sản phẩm trên ba trang. Tìm “mẫu phân trang” rồi lọc màu Đen sẽ còn **Mẫu phân trang 22**. Chạy lại lệnh seed cơ bản sẽ ghi lại bốn mẫu gốc và giữ các mẫu phân trang đã thêm.
 
-```powershell
+### Thử đăng nhập và thêm vào giỏ
+
+Bộ dữ liệu mẫu chỉ tạo hàng hóa. Để thử giỏ hàng bằng một tài khoản của riêng bạn trên Emulator, làm lần lượt như sau.
+
+1. Trong [Emulator UI](http://127.0.0.1:4000), mở **Authentication → Add user**, nhập email và mật khẩu thử nghiệm rồi sao chép **UID** của tài khoản vừa tạo.
+2. Mở **Firestore** trong cùng giao diện. Tạo collection `users`, tạo document có **Document ID đúng bằng UID**. Thêm hai trường `status` kiểu **string** với giá trị `ACTIVE` và `cartRevision` kiểu **number** với giá trị `0`.
+3. Mở [Áo thun cổ tròn, size M, màu đen](http://localhost:3000/san-pham/ao-thun-co-tron?size=M&color=den). Bấm **Thêm vào giỏ**, đăng nhập bằng tài khoản vừa tạo, rồi bấm **Thêm vào giỏ** lần nữa để xác nhận.
+4. Khi trang báo **Đã thêm**, xem document `users/{uid}/cart/{variantId}` trong Firestore. Mỗi lần thêm thành công tăng `quantity` một chiếc và tăng `cartRevision` của hồ sơ. Thao tác này giữ nguyên số tồn của SKU.
+
+## 3. Chạy với Firebase thật của nhóm
+
+Dùng chế độ này khi cần xem dữ liệu chung trên `clothy-291106`. Mở **terminal mới** để hai biến `FIRESTORE_EMULATOR_HOST` và `FIREBASE_AUTH_EMULATOR_HOST` của phiên demo không còn hiệu lực. Thành viên đã có quyền có thể kết nối trực tiếp với dữ liệu hiện có. [Firestore của CLOTHY](https://console.firebase.google.com/project/clothy-291106/firestore/databases/-default-/data)
+
+1. Trong thư mục dự án, nếu chưa có `.env.local`, chạy `Copy-Item .env.example .env.local` (PowerShell) hoặc `cp .env.example .env.local` (macOS/Linux).
+2. Trong **Firebase Console → Project settings → General → Your apps**, mở cấu hình Web App. Điền các biến sau vào `.env.local`. [Vị trí cấu hình Web App](https://firebase.google.com/docs/web/learn-more#config-object)
+
+   | Biến | Giá trị khi chạy trên máy |
+   | --- | --- |
+   | `NEXT_PUBLIC_FIREBASE_API_KEY` | `apiKey` của Web App |
+   | `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN` | `authDomain` của Web App |
+   | `NEXT_PUBLIC_FIREBASE_PROJECT_ID` | `clothy-291106`, trùng `projectId` của Web App |
+   | `FIREBASE_PROJECT_ID` | `clothy-291106`, dùng cho Firebase Admin trên máy chủ |
+   | `SITE_ORIGIN` | `http://localhost:3000` nếu dùng cổng mặc định |
+
+3. Chọn **một** cách xác thực Firebase Admin trên máy chủ.
+
+   - **Tệp tài khoản dịch vụ được cấp quyền.** Lưu JSON ngoài thư mục Git, rồi thêm `GOOGLE_APPLICATION_CREDENTIALS=C:/duong-dan/clothy-admin.json` vào `.env.local` với đường dẫn thật trên máy bạn. Để trống `FIREBASE_CLIENT_EMAIL` và `FIREBASE_PRIVATE_KEY`.
+   - **Thông tin tài khoản dịch vụ qua biến môi trường.** Điền `FIREBASE_CLIENT_EMAIL` và `FIREBASE_PRIVATE_KEY` từ thông tin được cấp, để `GOOGLE_APPLICATION_CREDENTIALS` trống. Khi lưu khóa trên một dòng trong `.env.local`, đặt giá trị trong dấu ngoặc kép và giữ các ký tự xuống dòng `\n`.
+   - **Tài khoản Google đã được cấp quyền của dự án.** Để trống các biến tài khoản dịch vụ và chạy `gcloud auth application-default login` để tạo Application Default Credentials (ADC) cho việc đọc danh mục. Khi dùng ADC cá nhân cho cả Firebase Authentication, làm theo hướng dẫn OAuth Desktop của Firebase. [Cấu hình ADC](https://docs.cloud.google.com/docs/authentication/set-up-adc-local-dev-environment) · [Firebase Admin SDK](https://firebase.google.com/docs/admin/setup#test-with-gcloud-end-user-credentials)
+
+4. Chạy `npm run dev`, rồi mở [trang chủ](http://localhost:3000). Để thử thêm vào giỏ trên dự án thật, cần bật **Email/Password** trong Firebase Authentication, có tài khoản với hồ sơ `users/{uid}.status = ACTIVE` và quyền máy chủ để xác minh người dùng, đọc sản phẩm, ghi giỏ hàng.
+
+`.env.local` chứa cấu hình riêng của từng máy và được Git bỏ qua. Giữ tệp JSON và khóa riêng bên ngoài repo. Chỉ các biến cấu hình Web App mới mang tiền tố `NEXT_PUBLIC_`.
+
+## 4. Lệnh chạy và kiểm thử
+
+| Lệnh | Khi nào dùng |
+| --- | --- |
+| `npm ci` | Cài đúng các phiên bản đã khóa trong `package-lock.json` sau khi clone hoặc khi lockfile thay đổi. |
+| `npm run dev` | Chạy khi viết code. Next.js tự cập nhật trang khi lưu file. |
+| `npm run build` | Biên dịch bản production vào `.next/`. |
+| `npm start` | Phục vụ bản production đã build. Chạy lại `npm run build` khi cần đưa thay đổi mới vào bản này. |
+| `npm run lint` | Kiểm tra mã bằng ESLint. |
+| `npm run test:catalog` | Kiểm thử tích hợp danh mục, bộ lọc, trang sản phẩm, bảng size và giỏ hàng trên Firestore Emulator. |
+| `npm run test:product-pages` | Kiểm thử phản hồi HTTP bằng bản production. Cần build trước, bộ test tự mở máy chủ tạm. |
+
+**Chạy toàn bộ kiểm tra.** Giữ Emulator ở Terminal 1, dừng web bằng `Ctrl+C` trong Terminal 2 và chạy lần lượt tại đó. Hai bộ test dùng mã dự án Emulator riêng.
+
+```sh
 npm run lint
 npm run build
-$env:FIRESTORE_EMULATOR_HOST = "127.0.0.1:18086"
 npm run test:catalog
 npm run test:product-pages
 ```
 
-Kiểm thử tích hợp tạo mã dự án Emulator riêng cho mỗi lần chạy. Bộ kiểm thử bao gồm tìm kiếm tiếng Việt, lọc trước khi phân trang, thứ tự khi trùng tên, dữ liệu cũ, ảnh và bảng size, SKU hết hoặc chưa có, cập nhật tồn sau khi mở trang và hai lần xác nhận cùng phiên bản giỏ.
+Để tự xem bản production trên máy, chạy `npm start` sau khi build rồi mở [localhost:3000](http://localhost:3000). Khi thay đổi biến `NEXT_PUBLIC_…`, build lại để cập nhật cấu hình trong trình duyệt.
 
-`test:product-pages` dùng bản đã build và tự mở máy chủ tạm. Bộ kiểm thử đọc phản hồi HTTP khi thay đổi tồn kho, mô tả SEO và trạng thái công bố trên Emulator.
+## 5. Các luồng có thể thử
+
+| Màn hình | Cách thử và kết quả mong đợi với dữ liệu mẫu |
+| --- | --- |
+| [Trang chủ](http://localhost:3000) và [danh mục](http://localhost:3000/danh-muc) | Trang chủ liệt kê danh mục hoạt động và tối đa tám sản phẩm mới công bố. Chọn **Áo** để mở đường dẫn có thể tải lại hoặc chia sẻ. |
+| [Tìm kiếm](http://localhost:3000/tim-kiem) | Nhập `AO TH` để thấy **Áo thun cổ tròn**. Tìm theo đầu tên, bỏ dấu tiếng Việt, chuẩn hóa khoảng trắng, tối đa 80 ký tự. |
+| [Lọc danh mục Áo](http://localhost:3000/danh-muc/ao?brand=thuong-hieu-a&size=M&color=den) | Chọn Thương hiệu A, M và Đen. Chỉ Áo thun cổ tròn có đủ hai thuộc tính trên một SKU còn hàng. Trên điện thoại, mở nút **Bộ lọc**. |
+| Danh sách và phân trang | Mỗi trang tối đa 12 sản phẩm sau khi lọc. URL giữ từ khóa, điều kiện và số trang khi chia sẻ. Đổi bộ lọc đưa về trang đầu. Có thể gỡ riêng từng điều kiện hoặc **Xóa bộ lọc**. Các sản phẩm trùng tên chuẩn hóa được xếp theo mã. |
+| [Chi tiết sản phẩm](http://localhost:3000/san-pham/ao-thun-co-tron) | Xem ảnh, giá, mô tả và bảng size theo thương hiệu và danh mục. Chọn ảnh thu nhỏ nếu sản phẩm có nhiều ảnh. Chọn một SKU còn hàng để thêm vào giỏ. |
+| [Sản phẩm hết hàng](http://localhost:3000/san-pham/ao-so-mi-xanh) | Áo sơ mi xanh vẫn xem được ảnh, giá và bảng size. Thẻ và nút mua hiển thị **Hết hàng**. Lọc theo size hoặc màu chỉ lấy SKU còn hàng. |
+| Tư vấn size | Trên trang Áo thun cổ tròn, chọn **Tư vấn chọn size**. Vòng ngực `95,5` hoặc `95.5` cm cho M, `96` và `102` cm cho L. Quần dùng vòng eo. Ô nhập nhận 40–200 cm, tối đa một chữ số lẻ. |
+| Tư vấn theo tồn kho | Trên [Áo khoác nhẹ](http://localhost:3000/san-pham/ao-khoac-nhe?color=den), chọn màu Đen và nhập `92` cm trong mục tư vấn. Size M có màu Trắng còn 3 chiếc. Bấm **Chọn size** để quay lại đúng lựa chọn. |
+
+## 6. Mã nguồn, API và dữ liệu
+
+| Vị trí | Nội dung |
+| --- | --- |
+| [src/app](./src/app) · [src/components](./src/components) | Các trang Next.js, API và thành phần giao diện dùng chung cho desktop và mobile. |
+| [src/lib/server](./src/lib/server) | Kết nối Firebase Admin, truy vấn danh mục, tư vấn size, giao dịch cập nhật giỏ và metadata. |
+| [public/images](./public/images) | Ảnh sản phẩm. `products/{slug}.images[].file` chứa tên file, `alt` chứa mô tả ảnh. |
+| [scripts](./scripts) · [tests](./tests) | Công cụ nạp mẫu, đồng bộ khóa tìm kiếm và các bộ kiểm thử. |
+| [firestore.rules](./firestore.rules) · [firestore.indexes.json](./firestore.indexes.json) | Quy tắc truy cập Firestore và các chỉ mục phục vụ tìm kiếm, lọc. |
+
+- `GET /api/products` nhận `q`, `category`, `brand`, `size`, `color` và `page`. Kết quả gồm `items`, `page`, `pageSize` và `hasNext`. [Thử truy vấn M đen](http://localhost:3000/api/products?category=ao&brand=thuong-hieu-a&size=M&color=den)
+- `GET /api/products/{slug}` trả sản phẩm, bảng size và các biến thể đang hoạt động. Sản phẩm ẩn hoặc không tồn tại trả `404`. [Xem JSON của Áo thun cổ tròn](http://localhost:3000/api/products/ao-thun-co-tron)
+- `POST /api/size-advice` nhận JSON, ví dụ `{"productId":"ao-khoac-nhe","measurementCm":92,"colorCode":"den"}`. `colorCode` là tùy chọn. Khi khớp, phản hồi gồm `size`, `range`, `reason`, `selectedColor` và `availableColors`. Số đo hợp lệ ngoài bảng cho `200` với `NO_MATCH`. Đầu vào sai cho `400` kèm tên trường. Số đo chỉ dùng trong yêu cầu hiện tại.
+- Danh mục đọc từ `categories`, `brands`, `products`, `variants` và `sizeCharts`. Máy chủ kiểm tra lại tồn kho trong giao dịch thêm giỏ để xử lý cả trường hợp SKU thay đổi sau khi mở trang.
+- Trang sản phẩm lấy mô tả SEO từ `products/{slug}.metaDescription` (50–160 ký tự) hoặc tạo từ dữ liệu sản phẩm khi thiếu. Canonical bỏ tham số size, màu. Trên Vercel, ứng dụng dùng tên miền Production từ `VERCEL_PROJECT_PRODUCTION_URL`, kể cả ở Preview. Có thể đặt `SITE_ORIGIN` thành tên miền HTTPS chính thức của cửa hàng. [Biến hệ thống của Vercel](https://vercel.com/docs/environment-variables/system-environment-variables)
+
+**Bảo trì dữ liệu.** Sau khi nhập hoặc đổi tên sản phẩm bằng công cụ ngoài ứng dụng, chạy `npm run catalog:sync-keys` với cấu hình của đúng cơ sở dữ liệu để cập nhật `products.nameKey`. Với một dự án Firebase mới, tạo các chỉ mục trong `firestore.indexes.json` và đợi trạng thái **Ready**. Nếu người phụ trách cần khởi tạo bốn sản phẩm mẫu trên một dự án thật mới, cấu hình ADC cho dự án đó rồi dùng `node --env-file=.env.local scripts/seed-catalog.mjs --init-project <project-id>`, thay `<project-id>` bằng `FIREBASE_PROJECT_ID`. Lệnh tạo cả bộ trong một giao dịch, bỏ qua nếu đã có đủ và dừng để đối chiếu nếu chỉ có một phần.
+
+## 7. Lỗi thường gặp khi chạy lần đầu
+
+| Dấu hiệu | Cách xử lý |
+| --- | --- |
+| npm báo thiếu `package.json` hoặc thiếu script `dev` | Kiểm tra thư mục hiện tại có cả `package.json`, `package-lock.json` và `firebase.json`, rồi chạy `npm ci`. |
+| PowerShell báo `npm.ps1 cannot be loaded` | Dùng `npm.cmd` và `npx.cmd` thay cho `npm` và `npx` trong các lệnh trên. |
+| Emulator báo thiếu Java hoặc web báo `ECONNREFUSED` | Kiểm tra `java -version` (21+), chờ Terminal 1 báo sẵn sàng và đối chiếu hai cổng trong Terminal 2. Giá trị `…_EMULATOR_HOST` có dạng `127.0.0.1:cổng`, không có `http://`. |
+| Web chạy nhưng chưa có sản phẩm mẫu | Kiểm tra `FIREBASE_PROJECT_ID=demo-clothy` ở Terminal 2, chạy lại `npm run seed:catalog` với Emulator đang mở và tải lại trang. |
+| Firebase thật báo `PERMISSION_DENIED` hoặc báo hai project ID khác nhau | Đối chiếu hai project ID trong `.env.local`, kiểm tra quyền của tài khoản máy chủ và khởi động lại web. Nếu đăng nhập được nhưng chưa thêm được hàng, kiểm tra document `users/{uid}` và trường `status`. |
+| Cổng web `3000` đang bận | Chạy `npm run dev -- --port 3001` và mở địa chỉ Next.js in trong terminal. Khi kiểm tra canonical, đặt `SITE_ORIGIN` theo cổng đang dùng. |
