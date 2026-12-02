@@ -40,11 +40,15 @@ Trang `/san-pham/{slug}` trả tiêu đề và mô tả riêng trong phần `<he
 
 Canonical luôn dùng đường dẫn sản phẩm, bỏ các tham số như size và màu. Khi triển khai Vercel, ứng dụng tự dùng `VERCEL_PROJECT_PRODUCTION_URL` cả ở bản Preview. Nếu cửa hàng có tên miền HTTPS riêng, đặt `SITE_ORIGIN` thành địa chỉ đó. Ở máy cá nhân, `SITE_ORIGIN=http://localhost:3000` dùng để xem thử canonical. Nếu tắt biến hệ thống của Vercel, hãy cấu hình `SITE_ORIGIN` bằng tên miền chính thức trên Vercel.
 
-## Xem bảng size và nhập số đo
+## Tư vấn chọn size
 
 Từ trang sản phẩm, chọn **Tư vấn chọn size**. Bảng và cách đo lấy từ `products/{slug}.sizeChartId` theo thương hiệu và danh mục. Áo dùng vòng ngực, quần dùng vòng eo. Nút **Xem bảng size** trên trang sản phẩm mở nhanh cùng bảng này.
 
-Nhập từ 40 đến 200 cm với tối đa một chữ số lẻ rồi chọn **Đối chiếu với bảng size**. Ví dụ, cả `95,5` và `95.5` đều hiển thị **95,5 cm** cạnh bảng để khách đối chiếu. Số đo chỉ nằm trong bộ nhớ của màn hình đang mở. **Về trang sản phẩm** đưa khách về đúng mẫu, kích cỡ và màu đang xem.
+Nhập từ 40 đến 200 cm với tối đa một chữ số lẻ rồi chọn **Xem gợi ý size**. Với Áo thun cổ tròn, `95,5` và `95.5` đều cho size M. Cả 96 và 102 cm đều thuộc size L. Nếu số đo rơi vào khoảng trống hoặc ngoài bảng, màn hình mời khách xem lại cách đo.
+
+Kết quả cho biết khoảng đo và tồn kho theo màu đang chọn. Nếu màu đó hết, khách có thể chọn màu khác còn hàng trong cùng size. Mỗi nút **Chọn size** mở lại sản phẩm với đúng size và màu để khách xác nhận mua.
+
+API công khai `POST /api/size-advice` nhận JSON gồm `productId`, `measurementCm` và `colorCode` tùy chọn. Mỗi lần gửi đọc bảng size và các SKU đang hoạt động trên Firestore. Kết quả khớp có `size`, `range`, `reason`, `selectedColor` và `availableColors`. Số đo chỉ dùng cho yêu cầu hiện tại. Định dạng sai trả HTTP 400 kèm tên trường, sản phẩm ẩn trả 404. Số đo hợp lệ ngoài các khoảng trả HTTP 200 với trạng thái `NO_MATCH`.
 
 ## Chạy với bốn sản phẩm mẫu trên Emulator
 

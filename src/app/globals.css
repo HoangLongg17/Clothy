@@ -204,7 +204,16 @@ summary::-webkit-details-marker { display: none; }
 .measurement-error { margin-top: 6px; color: #9d333c; font-size: 14px; }
 .measurement-submit { position: relative; width: 100%; margin-top: 13px; padding-inline: 42px; }
 .measurement-submit .icon { position: absolute; right: 14px; }
-.measurement-reading:not(:empty) { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; margin-top: 14px; padding: 10px 14px; background: var(--sand); font-size: 15px; }
+.sizing-result { margin-top: 11px; min-height: 99px; padding: 13px 14px; border-radius: 3px; background: #f1e3e1; }
+.sizing-result:focus-visible { outline: 2px solid var(--wine); outline-offset: 2px; }
+.sizing-result h2 { display: flex; align-items: center; gap: 10px; font: 700 17px/24px "Noto Sans", sans-serif; color: var(--wine); }
+.sizing-result h2 .icon { width: 20px; height: 20px; }
+.sizing-result p { margin-top: 10px; font-size: 13px; line-height: 20px; }
+.sizing-result.matched { background: #e5eee5; }
+.sizing-result.matched h2 { color: #315c46; }
+.sizing-actions { display: grid; gap: 8px; margin-top: 16px; }
+.sizing-reset { margin-top: 16px; width: 100%; background: var(--paper); color: var(--ink); border-color: var(--line); }
+.sizing-reset:hover { background: var(--sand); }
 .sizing-guide .size-table { margin-top: 22px; font-size: 13px; }
 .sizing-guide .size-table caption { padding-bottom: 10px; text-align: left; font-size: 15px; font-weight: 700; }
 .sizing-guide .size-table tbody { border-top: 1px solid var(--line); }
@@ -212,6 +221,8 @@ summary::-webkit-details-marker { display: none; }
 .sizing-guide .size-table th[scope="row"] { width: 66px; }
 .sizing-return { margin-top: 10px; }
 .sizing-privacy { margin-top: 34px; }
+.sizing-actions + .sizing-privacy, .sizing-reset + .sizing-privacy { margin-top: 20px; }
+@media (min-width: 701px) { .product-sizing:has(.sizing-result) { padding-bottom: 36px; } }
 
 @media (min-width: 701px) and (max-width: 1050px) {
   .header-inner { gap: 20px; }
