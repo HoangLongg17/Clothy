@@ -1,14 +1,16 @@
 "use server";
 
-import { getAuth } from "firebase-admin/auth";
-import { catalogApp } from "@/lib/server/firebase-admin";
+import { verifyIdentity, withAccount } from "@/lib/server/accounts";
+import { Problem } from "@/lib/account-fields.mjs";
 import { addProductToCart, getCartRevision } from "@/lib/server/product-cart";
 
 async function asCustomer(token, operation) {
   try {
-    const { uid } = await getAuth(catalogApp()).verifyIdToken(token, true);
-    return await operation(uid);
+    const identity = await verifyIdentity(token);
+    await withAccount(identity, false, () => true);
+    return await operation(identity.uid);
   } catch (error) {
+    if (error instanceof Problem) return { ok: false, code: error.code, message: error.message };
     if (typeof error.code === "string" && error.code.startsWith("auth/")) {
       return { ok: false, code: "AUTH_REQUIRED", message: "Vui lòng đăng nhập lại để thêm sản phẩm." };
     }
