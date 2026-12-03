@@ -36,7 +36,7 @@ export default function ShopHeader({ categories }) {
         <div className="utilities">
           <Link href={searchHref} className="utility" aria-label="Tìm kiếm"><Icon name="search" /><span>Tìm kiếm</span></Link>
           <Link href="/tai-khoan" className="utility account" aria-label="Tài khoản"><Icon name="user" /><span>Tài khoản</span></Link>
-          <span className="utility unavailable" role="img" aria-label="Giỏ hàng chưa khả dụng" title="Giỏ hàng chưa khả dụng"><Icon name="bag" /><span>Giỏ hàng</span></span>
+          <Link href="/gio-hang" className="utility" aria-label="Giỏ hàng"><Icon name="bag" /><span>Giỏ hàng</span></Link>
         </div>
       </div>
     </header>

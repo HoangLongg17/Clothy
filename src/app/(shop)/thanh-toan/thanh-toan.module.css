@@ -1,0 +1,317 @@
+.container {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 32px 24px;
+  color: #241f1b;
+  background-color: #faf8f3;
+}
+
+.pageTitle {
+  font-size: 28px;
+  font-weight: 700;
+  margin-bottom: 24px;
+  color: #241f1b;
+}
+
+.alertBanner {
+  background-color: #fef2f2;
+  border: 1px solid #b91c1c;
+  color: #991b1b;
+  padding: 12px 16px;
+  border-radius: 8px;
+  margin-bottom: 20px;
+  font-weight: 500;
+}
+
+.layoutGrid {
+  display: grid;
+  grid-template-columns: 1.75fr 1fr;
+  gap: 28px;
+  align-items: start;
+}
+
+.leftColumn {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.card {
+  background: #ffffff;
+  border: 1px solid #d7d1c6;
+  border-radius: 12px;
+  padding: 24px;
+}
+
+.stickySummary {
+  position: sticky;
+  top: 24px;
+}
+
+.sectionTitle {
+  font-size: 18px;
+  font-weight: 600;
+  margin-bottom: 16px;
+  color: #241f1b;
+}
+
+.itemList {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.itemRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #eae3d7;
+}
+
+.itemRow:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.itemName {
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.itemMeta {
+  font-size: 13px;
+  color: #635d55;
+  margin-top: 2px;
+}
+
+.itemPrice {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.formGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.formGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+
+.fieldLabel {
+  font-size: 14px;
+  font-weight: 600;
+  color: #241f1b;
+}
+
+.textInput {
+  padding: 10px 12px;
+  border: 1px solid #d7d1c6;
+  border-radius: 8px;
+  font-size: 14px;
+  color: #241f1b;
+  background: #ffffff;
+}
+
+.textInput:focus {
+  outline: 2px solid #712d38;
+  border-color: #712d38;
+}
+
+.fieldError {
+  color: #b91c1c;
+  font-size: 13px;
+  margin-top: 4px;
+}
+
+.paymentGroup {
+  display: flex;
+  gap: 24px;
+  margin-top: 8px;
+  border: none;
+  padding: 0;
+}
+
+.radioLabel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.radioInput {
+  accent-color: #712d38;
+  width: 16px;
+  height: 16px;
+}
+
+.couponForm {
+  display: flex;
+  gap: 8px;
+}
+
+.couponInput {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid #d7d1c6;
+  border-radius: 8px;
+  font-size: 14px;
+}
+
+.applyBtn {
+  padding: 0 16px;
+  background: #241f1b;
+  color: #faf8f3;
+  border: none;
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.applyBtn:disabled {
+  background: #9ca3af;
+  cursor: not-allowed;
+}
+
+.appliedTag {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #ecfdf5;
+  border: 1px solid #059669;
+  color: #064e3b;
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-size: 13px;
+  margin-top: 10px;
+}
+
+.removeCouponBtn {
+  background: none;
+  border: none;
+  color: #064e3b;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.divider {
+  border: none;
+  border-top: 1px solid #eae3d7;
+  margin: 20px 0;
+}
+
+.summaryRow {
+  display: flex;
+  justify-content: space-between;
+  font-size: 15px;
+  margin-bottom: 12px;
+  color: #635d55;
+}
+
+.discountText {
+  color: #065f46;
+  font-weight: 600;
+}
+
+.totalRow {
+  font-size: 18px;
+  font-weight: 700;
+  color: #241f1b;
+}
+
+.primaryBtn {
+  display: inline-block;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 14px;
+  background: #712d38;
+  color: #faf8f3;
+  border: none;
+  border-radius: 8px;
+  font-size: 16px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  margin-top: 16px;
+}
+
+.primaryBtn:disabled {
+  background: #9ca3af;
+  cursor: not-allowed;
+}
+
+.secondaryBtn {
+  display: inline-block;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 12px;
+  background: #ffffff;
+  color: #241f1b;
+  border: 1px solid #241f1b;
+  border-radius: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  margin-top: 10px;
+}
+
+.centerBox {
+  max-width: 560px;
+  margin: 40px auto;
+  background: #ffffff;
+  border: 1px solid #d7d1c6;
+  border-radius: 12px;
+  padding: 32px;
+  text-align: center;
+}
+
+.centerBox p {
+  margin-bottom: 10px;
+  line-height: 1.5;
+}
+
+.bankSimBox {
+  background: #faf8f3;
+  border: 1px solid #d7d1c6;
+  padding: 16px;
+  border-radius: 8px;
+  margin: 16px 0;
+}
+
+.bankRefCode {
+  display: block;
+  font-size: 18px;
+  font-weight: 700;
+  color: #712d38;
+  margin: 8px 0;
+}
+
+@media (max-width: 768px) {
+  .container {
+    padding: 16px;
+  }
+
+  .layoutGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .formGrid {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+
+  .paymentGroup {
+    flex-direction: column;
+    gap: 12px;
+  }
+}

@@ -1,6 +1,6 @@
 import "server-only";
 import { applicationDefault, cert, getApps, initializeApp } from "firebase-admin/app";
-import { getFirestore } from "firebase-admin/firestore";
+import { getFirestore, initializeFirestore } from "firebase-admin/firestore";
 
 export function catalogApp() {
   const projectId = process.env.FIREBASE_PROJECT_ID;
@@ -26,5 +26,10 @@ export function catalogApp() {
 }
 
 export function catalogDb() {
-  return getFirestore(catalogApp());
+  const app = catalogApp();
+  try {
+    return initializeFirestore(app, { preferRest: true });
+  } catch {
+    return getFirestore(app);
+  }
 }
