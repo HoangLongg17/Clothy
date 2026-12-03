@@ -3,6 +3,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { invalid, plainFields, Problem, textField } from "../account-fields.mjs";
 import { docId, oneOf, productPhotos, slug } from "../merchandise-fields.mjs";
 import { searchKey, SIZES } from "../catalog-query.mjs";
+import { measurements } from "../size-chart.mjs";
 
 const stamp = () => ({ updatedAt: FieldValue.serverTimestamp(), revision: FieldValue.increment(1) });
 export const notFound = () => new Problem(404, "NOT_FOUND", "Không tìm thấy dữ liệu.");
@@ -102,21 +103,91 @@ function productFields(old, input, creating) {
   return data;
 }
 
+function orderedChartRows(rows, errorFor) {
+  if (!Array.isArray(rows)) throw errorFor("rows", "Gửi danh sách các khoảng đo.", 400);
+  if (!rows.length) throw errorFor("rows", "Bảng cần ít nhất một khoảng đo.");
+  const sizes = new Set();
+  const ordered = rows.map((row, index) => {
+    const field = "rows." + index;
+    if (!SIZES.includes(row?.size)) throw errorFor(field + ".size", "Chọn một size trong danh sách.", 400);
+    const { size, minCm, maxCm } = row;
+    if (sizes.has(size)) throw errorFor(field + ".size", "Size " + size + " đã có trong bảng.");
+    sizes.add(size);
+    for (const [key, value] of [["minCm", minCm], ["maxCm", maxCm]]) {
+      if (!Number.isFinite(value)) throw errorFor(field + "." + key, "Nhập mốc đo bằng số cho size " + size + ".", 400);
+      if (value < 40 || value > 200)
+        throw errorFor(field + "." + key, "Mốc đo của size " + size + " phải là số từ 40 đến 200 cm.");
+    }
+    if (minCm >= maxCm) throw errorFor(field + ".maxCm", "Mốc trên của size " + size + " phải lớn hơn mốc dưới.");
+    return { size, minCm, maxCm };
+  }).sort((a, b) => a.minCm - b.minCm);
+  for (let i = 1; i < ordered.length; i++) {
+    const previous = ordered[i - 1], current = ordered[i];
+    if (current.minCm < previous.maxCm) {
+      const index = rows.findIndex((row) => row.size === current.size);
+      throw errorFor("rows." + index + ".minCm", "Khoảng đo của size " + current.size + " chồng lấn với size " + previous.size + ".");
+    }
+  }
+  return ordered;
+}
+
 function chartSizes(chart, product, category) {
   if (!chart || !category || chart.active === false || chart.brandId !== product.brandId ||
       chart.categoryId !== product.categoryId || chart.measureType !== category.measureType ||
       !["CHEST", "WAIST"].includes(chart.measureType) || !Array.isArray(chart.rows) || !chart.rows.length)
     throw unsellable("sizeChartId", "Thiếu bảng size phù hợp với thương hiệu, danh mục và loại số đo.");
-  const sizes = new Set();
-  let last = 40;
-  for (const row of [...chart.rows].sort((a, b) => a.minCm - b.minCm)) {
-    if (!SIZES.includes(row.size) || sizes.has(row.size) || !Number.isFinite(row.minCm) || !Number.isFinite(row.maxCm) ||
-        row.minCm < last || row.minCm >= row.maxCm || row.maxCm > 200)
-      throw unsellable("sizeChartId", "Bảng size có size trùng hoặc khoảng đo không hợp lệ.");
-    last = row.maxCm;
-    sizes.add(row.size);
+  const ordered = orderedChartRows(chart.rows, (_, message) => unsellable("sizeChartId", message));
+  return new Set(ordered.map((row) => row.size));
+}
+
+async function checkPublishedSizes({ db, tx }, chartId, sizes) {
+  const products = await tx.get(db.collection("products").where("sizeChartId", "==", chartId).select("status", "name"));
+  const published = products.docs.filter((doc) => doc.get("status") === "ACTIVE");
+  // Publish and SKU activation also touch the chart document in their transaction.
+  for (let offset = 0; offset < published.length; offset += 10) {
+    const group = published.slice(offset, offset + 10);
+    const variants = await tx.get(db.collection("variants").where("productId", "in", group.map((doc) => doc.id))
+      .where("active", "==", true).select("productId", "size"));
+    const used = variants.docs.find((doc) => !sizes.has(doc.get("size")));
+    if (used) {
+      const product = group.find((doc) => doc.id === used.get("productId"));
+      throw new Problem(422, "SIZE_IN_USE", "Size " + used.get("size") + " đang được biến thể hoạt động của sản phẩm "
+        + (product.get("name") || product.id) + " sử dụng.", "rows");
+    }
   }
-  return sizes;
+}
+
+async function saveSizeChart(ctx, id, input) {
+  const { db, tx } = ctx;
+  const creating = id === null;
+  plainFields(input, [...(creating ? ["brandId", "categoryId"] : ["expectedRevision"]), "measureType", "instruction", "rows"]);
+  const chartId = creating ? slug(input.brandId, "brandId") + "~" + slug(input.categoryId, "categoryId") : docId(id);
+  const ref = db.collection("sizeCharts").doc(chartId);
+  const old = await tx.get(ref);
+  if (creating && old.exists) throw conflict("Thương hiệu và danh mục này đã có bảng kích cỡ.", "brandId");
+  if (!creating) revision(old, input.expectedRevision);
+  const brandId = creating ? input.brandId : old.get("brandId");
+  const categoryId = creating ? input.categoryId : old.get("categoryId");
+  const [brand, category] = await tx.getAll(db.collection("brands").doc(brandId), db.collection("categories").doc(categoryId));
+  if (!brand.exists) invalid("brandId", "Không tìm thấy thương hiệu.");
+  if (!category.exists) invalid("categoryId", "Không tìm thấy danh mục.");
+  const measureType = oneOf(category.get("measureType"), Object.keys(measurements), "measureType", "Loại số đo của danh mục");
+  if ("measureType" in input && input.measureType !== measureType)
+    invalid("measureType", "Loại số đo phải khớp với danh mục đã chọn.");
+  const instruction = creating || "instruction" in input ? input.instruction : old.get("instruction") || measurements[measureType].instruction;
+  if (typeof instruction !== "string" || !instruction.trim()) invalid("instruction", "Nhập hướng dẫn đo cho khách.");
+
+  if (Array.isArray(input.rows)) for (const row of input.rows) plainFields(row, ["size", "minCm", "maxCm"]);
+  const originalRows = old.data()?.rows;
+  const rows = orderedChartRows(creating || "rows" in input ? input.rows : originalRows,
+    (field, message, status = 422) => new Problem(status, status === 400 ? "INVALID_FIELD" : "INVALID_SIZE_CHART", message, field));
+  const sizes = new Set(rows.map((row) => row.size));
+  if (old.exists && "rows" in input) {
+    const removedSize = !Array.isArray(originalRows) || !originalRows.length || originalRows.some((row) => !sizes.has(row?.size));
+    if (removedSize) await checkPublishedSizes(ctx, chartId, sizes);
+  }
+  tx.set(ref, { brandId, categoryId, measureType, instruction: instruction.trim(), rows, ...stamp() }, { merge: true });
+  return { id: chartId };
 }
 
 function parentPaths(data) {
@@ -214,6 +285,7 @@ async function saveVariant({ db, tx }, id, input) {
 }
 
 export function writeResource(ctx, kind, id, input) {
+  if (kind === "size-charts") return saveSizeChart(ctx, id, input);
   if (kind === "products") return saveProduct(ctx, id, input);
   if (kind === "variants") return saveVariant(ctx, id, input);
   if (kind === "categories" || kind === "brands") return saveReference(ctx, kind, id, input);

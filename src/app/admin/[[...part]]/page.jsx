@@ -5,6 +5,7 @@ import PrivateGate from "@/components/account/session";
 import { AdminShell } from "@/components/admin/admin-shell";
 import { Products } from "@/components/admin/products";
 import { References } from "@/components/admin/references";
+import { SizeCharts } from "@/components/admin/size-charts";
 import { Customers } from "@/components/admin/customers";
 import "@/app/accounts-admin.css";
 
@@ -18,6 +19,7 @@ export default async function AdminPage({ params, searchParams }) {
   let view;
   switch (section) {
     case "san-pham": view = <Products id={id} creating={creating}/>; break;
+    case "bang-kich-co": view = <SizeCharts id={id} creating={creating}/>; break;
     case "thuong-hieu":
     case "danh-muc": view = <References type={section === "danh-muc" ? "categories" : "brands"} id={id} creating={creating}/>; break;
     case "khach-hang": view = <Customers key={id || "list"} uid={id}/>; break;

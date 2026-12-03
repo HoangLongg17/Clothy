@@ -145,6 +145,86 @@ test("FR-35/36/37 · liên kết cha, bảng size, SKU, công bố, ẩn và xun
 
 });
 
+test("FR-39 · tạo đúng cặp, chuẩn hóa khoảng đo, từ chối xung đột và phiên bản cũ", async () => {
+  const id = prefix + "-chart";
+  const token = users.admin.token;
+  const path = "/api/admin/size-charts", detail = path + "/" + id + "~" + id;
+  const small = { size: "S", minCm: 64, maxCm: 70.5 }, medium = { size: "M", minCm: 70.5, maxCm: 77 };
+  const body = { brandId: id, categoryId: id, measureType: "WAIST", instruction: "Đo quanh eo.", rows: [medium, small] };
+  await call(path, null, "POST", body, 401);
+  await call(path, users.b.token, "POST", body, 403);
+  await call("/api/admin/categories", token, "POST", { id, name: "Quần thử", measureType: "WAIST" }, 201);
+  await call("/api/admin/brands", token, "POST", { id, name: "Thương hiệu thử" }, 201);
+  await call(path, token, "POST", { ...body, measureType: "CHEST" }, 400);
+  await call(path, token, "POST", { ...body, categoryId: id + "-absent" }, 400);
+  await call(path, token, "POST", { ...body, instruction: " " }, 400);
+  assert.equal((await call(path, token, "POST", body, 201)).id, id + "~" + id);
+  await call(path, token, "POST", body, 409);
+  const initial = await call(detail, token);
+  assert.deepEqual(initial.rows, [small, medium]);
+  assert.ok((await call(path, token)).items.some((item) => item.id === initial.id));
+  const version = { expectedRevision: initial.revision };
+  await call(detail, token, "PATCH", { ...version, brandId: prefix }, 400);
+  const malformed = await call(detail, token, "PATCH", { ...version, rows: [{ ...small, minCm: "64" }] }, 400);
+  assert.equal(malformed.error.field, "rows.0.minCm");
+  for (const [rows, field] of [
+    [[], "rows"], [[small, { ...medium, size: "S" }], "rows.1.size"],
+    [[{ ...medium, minCm: 69 }, small], "rows.0.minCm"], [[{ ...small, maxCm: 64 }], "rows.0.maxCm"],
+    [[{ ...small, minCm: 39.9 }], "rows.0.minCm"], [[{ ...medium, maxCm: 201 }], "rows.0.maxCm"],
+  ]) {
+    const rejected = await call(detail, token, "PATCH", { ...version, rows }, 422);
+    assert.equal(rejected.error.field, field);
+  }
+  assert.deepEqual(await call(detail, token), initial);
+  const revised = [{ ...small, maxCm: 69 }, medium];
+  await call(detail, token, "PATCH", { ...version, rows: revised });
+  await call(detail, token, "PATCH", { ...version, instruction: "Hướng dẫn cũ." }, 409);
+  const saved = await call(detail, token);
+  assert.deepEqual(saved.rows, revised);
+  assert.equal(saved.revision, initial.revision + 1);
+  assert.equal(saved.instruction, body.instruction);
+  assert.ok((await db.doc("sizeCharts/" + saved.id).get()).get("updatedAt").toMillis());
+});
+
+test("FR-39 · bảo vệ size của SKU hoạt động kể cả hết hàng và khi công bố đồng thời", async () => {
+  const id = prefix + "-used", chartId = id + "~" + id;
+  const token = users.admin.token, chartPath = "/api/admin/size-charts/" + chartId;
+  const small = { size: "S", minCm: 84, maxCm: 90 }, medium = { size: "M", minCm: 90, maxCm: 96 };
+  const chart = { brandId: id, categoryId: id, measureType: "CHEST", rows: [small, medium] };
+  const product = { name: "Áo thử FR39", brandId: id, categoryId: id, sizeChartId: chartId, status: "ACTIVE", priceVnd: 100000,
+    publishedAt: Timestamp.now(), description: "Mẫu áo để đối chiếu bảng kích cỡ.", metaDescription: "Đây là mẫu áo dùng để kiểm tra việc công bố sản phẩm và chỉnh sửa bảng kích cỡ.",
+    images: [{ file: "ao-thun-co-tron-v1.jpg", alt: "Áo thun đen" }] };
+  const variant = { colorCode: "den", colorName: "Đen", active: true, stock: 0 };
+  const batch = db.batch();
+  batch.set(db.doc("brands/" + id), { name: "Nhãn thử", active: true });
+  batch.set(db.doc("categories/" + id), { name: "Áo thử", active: true, measureType: "CHEST" });
+  batch.set(db.doc("sizeCharts/" + chartId), chart); // Older charts have neither revision nor instruction.
+  batch.set(db.doc("products/" + id), product);
+  batch.set(db.doc("variants/" + id + "~M~den"), { ...variant, productId: id, size: "M" });
+  batch.set(db.doc("variants/" + id + "~S~den"), { ...variant, productId: id, size: "S", active: false });
+  const draft = id + "-draft";
+  batch.set(db.doc("products/" + draft), { ...product, status: "DRAFT" });
+  batch.set(db.doc("variants/" + draft + "~S~den"), { ...variant, productId: draft, size: "S" });
+  await batch.commit();
+  const denied = await call(chartPath, token, "PATCH", { expectedRevision: 0, rows: [small] }, 422);
+  assert.equal(denied.error.code, "SIZE_IN_USE");
+  await call(chartPath, token, "PATCH", { expectedRevision: 0, rows: [medium], instruction: "Giữ thước ngang." });
+  const publicProduct = await (await fetch(origin + "/api/products/" + id)).json();
+  assert.deepEqual(publicProduct.sizeChart.rows, [medium]);
+  assert.equal(publicProduct.sizeChart.instruction, "Giữ thước ngang.");
+  const advice = await fetch(origin + "/api/size-advice", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ productId: id, measurementCm: 96 }) });
+  assert.equal((await advice.json()).size, "M");
+  await call(chartPath, token, "PATCH", { expectedRevision: 1, rows: [small, medium] });
+  const draftPath = "/api/admin/products/" + draft;
+  const racing = await Promise.all([[chartPath, { expectedRevision: 2, rows: [medium] }], [draftPath, { expectedRevision: 0, status: "ACTIVE" }]]
+    .map(([url, body]) => fetch(origin + url, { method: "PATCH", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify(body) })));
+  assert.equal(racing.filter((r) => r.status === 200).length, 1);
+  assert.ok(racing.every((r) => [200, 409, 422].includes(r.status)));
+  const [currentChart, currentProduct] = await Promise.all([call(chartPath, token), call(draftPath, token)]);
+  assert.ok(currentProduct.status !== "ACTIVE" || currentChart.rows.some((row) => row.size === "S"));
+});
+
 test("FR-40/41 · tìm khách, đúng chủ đơn, khóa phiên cũ, giữ giỏ và nhật ký", async () => {
   const { a,admin } = users;
   const path = "/api/admin/customers/" + a.uid;

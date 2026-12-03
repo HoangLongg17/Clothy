@@ -7,7 +7,8 @@ import { useSession } from "../account/session";
 import { Icon } from "../shop-ui";
 import { Feedback } from "../account/form-ui";
 
-const nav = [["san-pham", "Sản phẩm", "grid"], ["danh-muc", "Danh mục & thương hiệu", "rows"], ["khach-hang", "Khách hàng", "user"]];
+const nav = [["san-pham", "Sản phẩm", "grid"], ["danh-muc", "Danh mục & thương hiệu", "rows"],
+  ["bang-kich-co", "Bảng kích cỡ", "ruler"], ["khach-hang", "Khách hàng", "user"]];
 function Navigation({ section, close }) {
   return <nav aria-label="Quản trị cửa hàng">{nav.map(([url, text, icon]) => <Link key={url} href={"/admin/" + url} onClick={close}
     aria-current={section === url || (section === "thuong-hieu" && url === "danh-muc") ? "page" : undefined}>
@@ -42,9 +43,9 @@ export function Table({ label, heads, children, empty }) {
 export function Badge({ active, children }) {
   return <span className={"state-badge" + (active ? " positive" : "")}>{children}</span>;
 }
-export function SaveFooter({ state, label = "Lưu thay đổi", back, reload }) {
+export function SaveFooter({ state, label = "Lưu thay đổi", back, reload, disabled = false }) {
   return <div className="save-footer"><Feedback message={state.notice} error={state.error}/>
     <div className="action-row">{back && <Link href={back} className="text-link">Quay lại</Link>}
       {state.error?.code === "STATE_CONFLICT" && reload && <button type="button" className="secondary-btn" onClick={reload}>Tải lại dữ liệu</button>}
-      <button className="button" type="submit" disabled={state.busy}>{state.busy ? "Đang lưu…" : label}</button></div></div>;
+      <button className="button" type="submit" disabled={disabled || state.busy}>{state.busy ? "Đang lưu…" : label}</button></div></div>;
 }
