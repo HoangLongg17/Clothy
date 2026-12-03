@@ -1,0 +1,394 @@
+/* Trang Giỏ hàng — thiết kế khớp Figma Clothy */
+/* Màu: lấy từ biến hệ thống globals.css (paper/ink/muted/wine/line/sand) khớp Figma */
+/* Font: Be Vietnam Pro (nội dung), Playfair Display (tiêu đề) — fallback Noto đã load trong dự án */
+
+.root {
+  display: flex;
+  flex-direction: column;
+}
+
+.title {
+  font-family: "Playfair Display", "Noto Serif", Georgia, serif;
+  font-weight: 400;
+  font-size: clamp(28px, 3.1vw, 40px);
+  line-height: 1.35;
+  color: var(--ink);
+  margin: 0 0 8px;
+  letter-spacing: -0.4px;
+}
+
+.subtitle {
+  font-family: "Be Vietnam Pro", "Noto Sans", Arial, sans-serif;
+  font-size: 15px;
+  line-height: 21px;
+  color: var(--muted);
+  margin: 0 0 28px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 340px;
+  gap: 40px;
+  align-items: start;
+}
+
+.items {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.item {
+  display: grid;
+  grid-template-columns: 104px 1fr 132px 126px auto;
+  gap: 16px;
+  align-items: center;
+  padding: 18px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.item:last-child {
+  border-bottom: none;
+}
+
+.itemImage {
+  width: 104px;
+  height: 104px;
+  background: var(--sand);
+  border-radius: 3px;
+  object-fit: cover;
+  display: block;
+}
+
+.itemImagePlaceholder {
+  width: 104px;
+  height: 104px;
+  background: var(--sand);
+  border-radius: 3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  font-size: 13px;
+  flex: none;
+}
+
+.info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.name {
+  font-family: "Be Vietnam Pro", "Noto Sans", Arial, sans-serif;
+  font-weight: 700;
+  font-size: 15px;
+  line-height: 21px;
+  color: var(--ink);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.variant {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--muted);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.price {
+  font-family: "Be Vietnam Pro", "Noto Sans", Arial, sans-serif;
+  font-weight: 700;
+  font-size: 15px;
+  line-height: 21px;
+  color: var(--wine);
+  text-align: right;
+  margin: 0;
+  white-space: nowrap;
+}
+
+.qty {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.qtyBtn {
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--line);
+  background: #fff;
+  border-radius: 3px;
+  font-family: "Be Vietnam Pro", "Noto Sans", Arial, sans-serif;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ink);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.qtyBtn:hover {
+  border-color: var(--wine);
+  color: var(--wine);
+}
+
+.qtyBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.qtyValue {
+  min-width: 30px;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.total {
+  font-family: "Be Vietnam Pro", "Noto Sans", Arial, sans-serif;
+  font-weight: 700;
+  font-size: 15px;
+  line-height: 21px;
+  color: var(--ink);
+  text-align: right;
+  margin: 0;
+  white-space: nowrap;
+}
+
+.remove {
+  text-align: right;
+}
+
+.removeBtn {
+  background: transparent;
+  border: none;
+  padding: 0;
+  font-family: "Be Vietnam Pro", "Noto Sans", Arial, sans-serif;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--muted);
+  cursor: pointer;
+  text-align: right;
+}
+
+.removeBtn:hover {
+  color: var(--wine);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.summary {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  padding: 24px;
+  height: fit-content;
+}
+
+.summaryTitle {
+  font-family: "Playfair Display", "Noto Serif", Georgia, serif;
+  font-weight: 400;
+  font-size: 20px;
+  line-height: 28px;
+  color: var(--ink);
+  margin: 0 0 16px;
+}
+
+.summaryRow {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 10px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--ink);
+}
+
+.summaryRow .label {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.summaryRow.total {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.summaryRow.total .label {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.checkout {
+  width: 100%;
+  margin-top: 22px;
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 70px 20px;
+  border-block: 1px solid var(--line);
+}
+
+.emptyIcon {
+  width: 56px;
+  height: 56px;
+  color: var(--muted);
+  margin-bottom: 16px;
+  flex: none;
+}
+
+.emptyTitle {
+  font-family: "Playfair Display", "Noto Serif", Georgia, serif;
+  font-weight: 400;
+  font-size: clamp(24px, 2.6vw, 32px);
+  line-height: 1.35;
+  color: var(--ink);
+  margin: 0 0 10px;
+}
+
+.emptyText {
+  font-family: "Be Vietnam Pro", "Noto Sans", Arial, sans-serif;
+  font-size: 15px;
+  line-height: 21px;
+  color: var(--muted);
+  margin: 0 0 24px;
+  max-width: 420px;
+}
+
+.feedback {
+  margin-top: 12px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #9d333c;
+}
+
+.feedback.ok {
+  color: #315c46;
+}
+
+/* -------- Responsive: điện thoại -------- */
+@media (max-width: 700px) {
+  .root {
+    padding-top: 10px;
+  }
+
+  .grid {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+
+  .summary {
+    position: sticky;
+    top: 90px;
+    align-self: start;
+  }
+
+  .item {
+    grid-template-columns: 72px 1fr;
+    gap: 12px;
+    align-items: start;
+    padding: 14px 0;
+  }
+
+  .itemImage,
+  .itemImagePlaceholder {
+    width: 72px;
+    height: 72px;
+    grid-row: 1 / 3;
+  }
+
+  .info {
+    grid-column: 2;
+    min-width: 0;
+  }
+
+  .price,
+  .total {
+    grid-column: 2;
+    text-align: left;
+    white-space: normal;
+  }
+
+  .qty {
+    grid-column: 2;
+    justify-self: end;
+    margin-top: 8px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .remove {
+    grid-column: 2;
+    text-align: left;
+    margin-top: 6px;
+  }
+
+  .removeBtn {
+    text-align: left;
+  }
+
+  .summary {
+    padding: 18px;
+  }
+
+  .summaryRow.total {
+    font-size: 19px;
+  }
+}
+
+@media (max-width: 480px) {
+  .title {
+    font-size: clamp(22px, 8vw, 30px);
+  }
+
+  .item {
+    grid-template-columns: 64px 1fr;
+    gap: 10px;
+  }
+
+  .itemImage,
+  .itemImagePlaceholder {
+    width: 64px;
+    height: 64px;
+  }
+
+  .name {
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  .variant {
+    font-size: 12px;
+    line-height: 1.5;
+  }
+
+  .price,
+  .total {
+    font-size: 14px;
+  }
+
+  .qtyBtn {
+    width: 30px;
+    height: 30px;
+    font-size: 15px;
+  }
+
+  .qtyValue {
+    min-width: 26px;
+    font-size: 14px;
+  }
+}

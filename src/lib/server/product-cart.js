@@ -51,3 +51,59 @@ export async function addProductToCart(uid, slug, variantId, expectedRevision, s
     return { ok: true, quantity };
   });
 }
+
+export async function getCartItems(uid) {
+  const db = catalogDb();
+  const profile = await db.collection("users").doc(uid).get();
+  if (!profile.exists || profile.get("status") !== "ACTIVE") return { items: [] };
+  const snap = await db.collection("users").doc(uid).collection("cart").get();
+  const items = [];
+  for (const doc of snap.docs) {
+    const line = doc.data() || {};
+    let product = null;
+    try { product = await getProduct(line.productId); } catch {}
+    items.push({
+      id: doc.id,
+      variantId: line.variantId,
+      productId: line.productId,
+      quantity: Number.isSafeInteger(line.quantity) ? line.quantity : 1,
+      priceSeenVnd: Number.isSafeInteger(line.priceSeenVnd) ? line.priceSeenVnd : 0,
+      updatedAt: line.updatedAt,
+      product,
+      variant: product ? product.variants.find((v) => v.id === line.variantId) || null : null,
+    });
+  }
+  return { items };
+}
+
+export async function updateCartItemQuantity(uid, variantId, quantity) {
+  if (!Number.isSafeInteger(quantity) || quantity < 0 || quantity > 10) {
+    return { ok: false, message: "Số lượng không hợp lệ." };
+  }
+  const db = catalogDb();
+  const ref = db.collection("users").doc(uid).collection("cart").doc(variantId);
+  const doc = await ref.get();
+  if (!doc.exists) return { ok: false, message: "Sản phẩm không có trong giỏ." };
+  if (quantity === 0) {
+    await ref.delete();
+    return { ok: true, quantity: 0, removed: true };
+  }
+  const line = doc.data() || {};
+  const product = await getProduct(line.productId);
+  const sku = product ? product.variants.find((v) => v.id === variantId) : null;
+  if (!sku || quantity > sku.stock) {
+    return { ok: false, message: `Chỉ còn ${sku ? sku.stock : 0} chiếc.` };
+  }
+  await ref.set({ quantity, priceSeenVnd: line.priceSeenVnd ?? 0, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+  await db.collection("users").doc(uid).update({ cartRevision: (line.cartRevision ?? 0) + 1, updatedAt: FieldValue.serverTimestamp() });
+  return { ok: true, quantity };
+}
+
+export async function removeCartItem(uid, variantId) {
+  const db = catalogDb();
+  const ref = db.collection("users").doc(uid).collection("cart").doc(variantId);
+  const doc = await ref.get();
+  if (!doc.exists) return { ok: false, message: "Sản phẩm không có trong giỏ." };
+  await ref.delete();
+  return { ok: true, removed: true };
+}
