@@ -76,6 +76,7 @@ npm run test:product-pages
 | [Sản phẩm hết hàng](http://localhost:3000/san-pham/ao-so-mi-xanh) | Áo sơ mi xanh vẫn xem được ảnh, giá và bảng size. Thẻ và nút mua hiển thị **Hết hàng**. Lọc theo size hoặc màu chỉ lấy SKU còn hàng. |
 | Tư vấn size | Trên trang Áo thun cổ tròn, chọn **Tư vấn chọn size**. Vòng ngực `95,5` hoặc `95.5` cm cho M, `96` và `102` cm cho L. Quần dùng vòng eo. Ô nhập nhận 40–200 cm, tối đa một chữ số lẻ. |
 | Tư vấn theo tồn kho | Trên [Áo khoác nhẹ](http://localhost:3000/san-pham/ao-khoac-nhe?color=den), chọn màu Đen và nhập `92` cm trong mục tư vấn. Size M có màu Trắng còn 3 chiếc. Bấm **Chọn size** để quay lại đúng lựa chọn. |
+| [Quản trị → Bảng kích cỡ](http://localhost:3000/admin/bang-kich-co) (FR39) | Đăng nhập bằng tài khoản quản trị. Chọn một bảng để sửa hướng dẫn và các khoảng đo, hoặc chọn **Tạo bảng kích cỡ** cho một cặp thương hiệu và danh mục mới. Có thể thử bỏ size M của **Áo · Thương hiệu A** trên Emulator để thấy lý do bị chặn. |
 
 ## 6. Mã nguồn, API và dữ liệu
 
@@ -89,6 +90,7 @@ npm run test:product-pages
 
 - `GET /api/products` nhận `q`, `category`, `brand`, `size`, `color` và `page`. Kết quả gồm `items`, `page`, `pageSize` và `hasNext`. [Thử truy vấn M đen](http://localhost:3000/api/products?category=ao&brand=thuong-hieu-a&size=M&color=den)
 - `GET /api/products/{slug}` trả sản phẩm, bảng size và các biến thể đang hoạt động. Sản phẩm ẩn hoặc không tồn tại trả `404`. [Xem JSON của Áo thun cổ tròn](http://localhost:3000/api/products/ao-thun-co-tron)
+- Quản trị dùng `GET` và `POST /api/admin/size-charts` để liệt kê và tạo bảng. `GET` và `PATCH /api/admin/size-charts/{brandId}~{categoryId}` đọc hoặc sửa một bảng. Khi sửa, gửi `expectedRevision` từ lần đọc gần nhất. Firestore lưu bảng trong `sizeCharts`, nơi trang sản phẩm và tư vấn size đọc dữ liệu.
 - `POST /api/size-advice` nhận JSON, ví dụ `{"productId":"ao-khoac-nhe","measurementCm":92,"colorCode":"den"}`. `colorCode` là tùy chọn. Khi khớp, phản hồi gồm `size`, `range`, `reason`, `selectedColor` và `availableColors`. Số đo hợp lệ ngoài bảng cho `200` với `NO_MATCH`. Đầu vào sai cho `400` kèm tên trường. Số đo chỉ dùng trong yêu cầu hiện tại.
 - Danh mục đọc từ `categories`, `brands`, `products`, `variants` và `sizeCharts`. Máy chủ kiểm tra lại tồn kho trong giao dịch thêm giỏ để xử lý cả trường hợp SKU thay đổi sau khi mở trang.
 - Trang sản phẩm lấy mô tả SEO từ `products/{slug}.metaDescription` (50–160 ký tự) hoặc tạo từ dữ liệu sản phẩm khi thiếu. Canonical bỏ tham số size, màu. Trên Vercel, ứng dụng dùng tên miền Production từ `VERCEL_PROJECT_PRODUCTION_URL`, kể cả ở Preview. Có thể đặt `SITE_ORIGIN` thành tên miền HTTPS chính thức của cửa hàng. [Biến hệ thống của Vercel](https://vercel.com/docs/environment-variables/system-environment-variables)

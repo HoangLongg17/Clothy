@@ -87,6 +87,20 @@ button:disabled { cursor: default; opacity: .62; }
 .load-note, .empty-note { padding: 18px; border: 1px solid var(--line); background: var(--paper); }
 .variant-form, .admin-section { margin: 24px 0; }
 .detail-panel .table-scroll { margin-top: 16px; }
+.chart-form { align-items: start; }
+.chart-range { min-width: 0; padding: 0; margin: 0; border: 0; }
+.chart-range legend { margin-bottom: 6px; font-size: 14px; font-weight: 700; }
+.chart-range-controls { display: grid; grid-template-columns: minmax(62px,.8fr) minmax(68px,1fr) minmax(68px,1fr) auto; align-items: start; gap: 8px; }
+.chart-range-controls label { font-size: 12px; font-weight: 400; color: var(--muted); }
+.chart-range-controls .row-button { margin-top: 23px; min-height: 44px; }
+.chart-range-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 18px; }
+.chart-range-actions p { flex: 1 1 250px; font-size: 14px; }
+.chart-form .save-footer .text-link::after { content: ""; width: 16px; height: 16px; background: currentColor; mask: url(/icons/right.svg) center / contain no-repeat; }
+.size-chart-list th:first-child { width: 31%; }
+@media (min-width: 851px) {
+  .chart-form .save-footer .button { width: 253px; }
+  .size-chart-list { padding-top: 18px; }
+}
 .orders-wrap { padding-block: 25px 65px; }
 @media (min-width: 1450px) { .account-copy { width: min(100%, 532px); } }
 @media (max-width: 850px) {
@@ -100,6 +114,11 @@ button:disabled { cursor: default; opacity: .62; }
   .admin-table { min-width: 560px; }
 }
 @media (max-width: 700px) {
+  .chart-range-controls { grid-template-columns: minmax(0,.9fr) repeat(2,minmax(0,1fr)) 44px; }
+  .size-chart-list .admin-table { min-width: 0; overflow-wrap: anywhere; }
+  .size-chart-list .admin-table :is(th, td) { padding: 12px 8px; }
+  .size-chart-list .admin-table thead th { white-space: normal; }
+  .size-chart-list th:first-child { width: 34%; }
   .account-frame { display: block; padding: 42px 19px 48px; min-height: calc(100svh - 160px); }
   .account-portrait { display: none; }
   .account-copy { padding: 0; width: 100%; max-width: 480px; margin: auto; }
