@@ -1,7 +1,7 @@
 // src/components/customer-orders-view.jsx
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Breadcrumbs, Icon, Price } from "./shop-ui";
 import { friendlyError, privateApi } from "@/lib/private-client";
@@ -44,6 +44,7 @@ export default function CustomerOrdersView({ emulator, orderId, justCreated }) {
   const [errorMsg, setErrorMsg] = useState("");
   const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const cancelActionRef = useRef(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -99,12 +100,17 @@ export default function CustomerOrdersView({ emulator, orderId, justCreated }) {
     if (!detail || cancelling) return;
     setCancelling(true);
     setErrorMsg("");
+    if (cancelActionRef.current?.orderId !== detail.id) {
+      cancelActionRef.current = { orderId: detail.id, actionId: globalThis.crypto.randomUUID() };
+    }
+    const actionId = cancelActionRef.current.actionId;
     try {
       const updated = await privateApi(
         emulator,
         `/api/orders/${encodeURIComponent(detail.id)}/cancel`,
-        { method: "POST", body: {} }
+        { method: "POST", body: { actionId, expectedStatus: detail.orderStatus } }
       );
+      cancelActionRef.current = null;
       setDetail(updated);
       setConfirmCancelOpen(false);
     } catch (err) {
@@ -330,6 +336,9 @@ export default function CustomerOrdersView({ emulator, orderId, justCreated }) {
               <li key={item.variantId}>
                 <span>
                   {item.productName || item.name || "Sản phẩm"} · Size {item.size} / {item.colorName} × {item.quantity}
+                  <small className="muted" style={{ display: "block", marginTop: 4 }}>
+                    Đơn giá lúc mua: <Price value={item.unitPrice} />
+                  </small>
                 </span>
                 <strong>
                   <Price value={item.lineTotal} />
@@ -399,6 +408,9 @@ export default function CustomerOrdersView({ emulator, orderId, justCreated }) {
                 <p className="muted" style={{ fontSize: 14, marginTop: 4 }}>
                   {ord.paymentMethod === "COD" ? "COD" : "Chuyển khoản mô phỏng"} ·{" "}
                   <Price value={ord.grandTotal} />
+                </p>
+                <p className="muted" style={{ fontSize: 13, marginTop: 4 }}>
+                  Đặt lúc {formatVnTime(ord.createdAt)}
                 </p>
                 <span className="state-badge" style={{ marginTop: 10 }}>
                   {ORDER_STATUS_LABEL[ord.orderStatus] || ord.orderStatus}

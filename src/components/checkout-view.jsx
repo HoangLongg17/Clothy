@@ -15,14 +15,19 @@ export default function CheckoutView({ emulator }) {
   const router = useRouter();
   const [authState, setAuthState] = useState("checking"); // checking | guest | ready
   const [quote, setQuote] = useState(null);
+  const [quoteLoading, setQuoteLoading] = useState(true);
   const [shipTo, setShipTo] = useState({ recipientName: "", phone: "", address: "" });
   const [paymentMethod, setPaymentMethod] = useState("COD");
   const [fieldErrors, setFieldErrors] = useState({});
   const [alertMessage, setAlertMessage] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [recoveryState, setRecoveryState] = useState("idle");
+  const [recoveryUid, setRecoveryUid] = useState("");
 
-  const loadInitial = useCallback(async () => {
-    setAlertMessage("");
+  const loadInitial = useCallback(async ({ preserveAlert = false } = {}) => {
+    if (!preserveAlert) setAlertMessage("");
+    setQuote(null);
+    setQuoteLoading(true);
     const savedCoupon =
       typeof window !== "undefined" ? window.sessionStorage.getItem(COUPON_STORAGE_KEY) || "" : "";
     try {
@@ -41,9 +46,66 @@ export default function CheckoutView({ emulator }) {
         address: prev.address || meData?.profile?.address || "",
       }));
     } catch (err) {
-      setAlertMessage(friendlyError(err, "Chưa thể tải thông tin thanh toán."));
+      if (err.code === "EMPTY_CART") {
+        setQuote({ empty: true, items: [] });
+      } else {
+        setAlertMessage(friendlyError(err, "Chưa thể tải thông tin thanh toán."));
+      }
+    } finally {
+      setQuoteLoading(false);
     }
   }, [emulator]);
+
+  const recoverPendingOrder = useCallback(async (uid) => {
+    let savedTx = null;
+    try {
+      savedTx = JSON.parse(sessionStorage.getItem(PENDING_TX_KEY) || "null");
+    } catch {
+      sessionStorage.removeItem(PENDING_TX_KEY);
+    }
+
+    const requestId = savedTx?.uid === uid && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(savedTx.requestId || "")
+      ? savedTx.requestId
+      : null;
+
+    if (!requestId) {
+      setRecoveryState("idle");
+      loadInitial();
+      return;
+    }
+
+    setRecoveryUid(uid);
+    setRecoveryState("checking");
+    setQuote(null);
+    setQuoteLoading(true);
+
+    try {
+      const result = await privateApi(
+        emulator,
+        `/api/me/checkout-requests/${encodeURIComponent(requestId)}`
+      );
+      if (!result?.orderId) {
+        throw new Error("Kết quả tra cứu đơn hàng không hợp lệ.");
+      }
+
+      const { storefrontAuth } = await import("@/lib/firebase-client");
+      const auth = await storefrontAuth(emulator);
+      if (auth.currentUser?.uid !== uid) return;
+
+      sessionStorage.removeItem(PENDING_TX_KEY);
+      sessionStorage.removeItem(COUPON_STORAGE_KEY);
+      router.replace(`/tai-khoan/don-hang/${encodeURIComponent(result.orderId)}?created=1`);
+    } catch (err) {
+      if (err.status === 404) {
+        setRecoveryState("idle");
+        loadInitial();
+        return;
+      }
+      setRecoveryState("error");
+      setQuoteLoading(false);
+      setAlertMessage("Chưa thể xác minh kết quả đặt hàng. Vui lòng thử kiểm tra lại trước khi đặt đơn tiếp.");
+    }
+  }, [emulator, loadInitial, router]);
 
   useEffect(() => {
     let mounted = true;
@@ -64,7 +126,7 @@ export default function CheckoutView({ emulator }) {
           setAuthState("ready");
           if (fetchedForUid !== user.uid) {
             fetchedForUid = user.uid;
-            loadInitial();
+            recoverPendingOrder(user.uid);
           }
         }
       });
@@ -74,7 +136,7 @@ export default function CheckoutView({ emulator }) {
       mounted = false;
       unsubscribe?.();
     };
-  }, [emulator, loadInitial]);
+  }, [emulator, recoverPendingOrder]);
 
   function validateClient() {
     const errs = {};
@@ -127,7 +189,7 @@ export default function CheckoutView({ emulator }) {
         },
       };
 
-      const hashPreview = `${uid}:${quote.cartRevision}:${paymentMethod}:${quote.coupon?.code || ""}:${quote.grandTotal}`;
+      const hashPreview = JSON.stringify({ uid, payload });
       let savedTx = null;
       try {
         savedTx = JSON.parse(sessionStorage.getItem(PENDING_TX_KEY) || "null");
@@ -172,7 +234,7 @@ export default function CheckoutView({ emulator }) {
       setAlertMessage(friendlyError(err));
       if (["CART_CHANGED", "PRICE_OR_CART_CHANGED", "STOCK_CHANGED", "COUPON_INVALID"].includes(err.code)) {
         sessionStorage.removeItem(PENDING_TX_KEY);
-        await loadInitial();
+        await loadInitial({ preserveAlert: true });
       }
     } finally {
       setSubmitting(false);
@@ -198,6 +260,29 @@ export default function CheckoutView({ emulator }) {
           <Link className="button" href="/tai-khoan/dang-nhap?returnTo=%2Fthanh-toan">
             Đăng nhập
           </Link>
+        </div>
+      </main>
+    );
+  }
+
+  if (recoveryState === "checking") {
+    return (
+      <main id="main" className="shell checkout-page">
+        <p className="loading-state">Đang kiểm tra kết quả đặt hàng…</p>
+      </main>
+    );
+  }
+
+  if (recoveryState === "error") {
+    return (
+      <main id="main" className="shell checkout-page">
+        <Breadcrumbs items={[{ name: "Giỏ hàng", href: "/gio-hang" }, { name: "Thanh toán" }]} />
+        <h1>Kiểm tra kết quả đặt hàng</h1>
+        <div className="cart-empty">
+          <p role="alert" className="form-alert">{alertMessage}</p>
+          <button type="button" className="button" onClick={() => recoverPendingOrder(recoveryUid)}>
+            Thử kiểm tra lại
+          </button>
         </div>
       </main>
     );
@@ -231,7 +316,17 @@ export default function CheckoutView({ emulator }) {
       )}
 
       {!quote ? (
-        <p className="loading-state">Đang tính toán đơn hàng…</p>
+        quoteLoading ? (
+          <p className="loading-state">Đang tính toán đơn hàng…</p>
+        ) : (
+          <div className="cart-empty">
+            <h2>Chưa thể tải bản xem trước đơn hàng</h2>
+            <div>
+              <button type="button" className="button" onClick={loadInitial}>Thử lại</button>{" "}
+              <Link className="text-link" href="/gio-hang">Quay lại giỏ hàng</Link>
+            </div>
+          </div>
+        )
       ) : (
         <form className="checkout-layout" onSubmit={handleConfirmOrder} noValidate>
           <div className="checkout-left">

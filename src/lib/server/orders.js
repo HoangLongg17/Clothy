@@ -3,7 +3,7 @@ import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { catalogDb } from "./firebase-admin.js";
-import { Problem } from "@/lib/account-fields.mjs";
+import { plainFields, Problem } from "@/lib/account-fields.mjs";
 import {
   calculateOrderTotals,
   MAX_ITEM_QUANTITY,
@@ -63,7 +63,7 @@ function validateShipTo(shipTo) {
 }
 
 function generateOrderCode() {
-  const suffix = randomBytes(3).toString("hex").toUpperCase();
+  const suffix = randomBytes(6).toString("hex").toUpperCase();
   return `CL${Date.now().toString().slice(-4)}${suffix}`;
 }
 
@@ -129,7 +129,14 @@ export async function createOrderAtomic(uid, body = {}) {
   }
 
   const expected = body.expected;
-  if (!expected || !Array.isArray(expected.items) || expected.items.length === 0) {
+  if (
+    !expected ||
+    typeof expected !== "object" ||
+    Array.isArray(expected) ||
+    !Array.isArray(expected.items) ||
+    expected.items.length === 0 ||
+    expected.items.some((item) => !item || typeof item !== "object" || Array.isArray(item))
+  ) {
     throw new Problem(400, "INVALID_FIELD", "Thiếu dữ liệu dòng hàng đã xem trước.", "expected.items");
   }
 
@@ -369,7 +376,7 @@ export async function createOrderAtomic(uid, body = {}) {
       });
     }
 
-    tx.set(orderRef, {
+    tx.create(orderRef, {
       uid,
       orderCode: candidateOrderId,
       shipTo,
@@ -506,7 +513,16 @@ export async function cancelCustomerOrder(uid, orderId, body = {}) {
     throw new Problem(404, "NOT_FOUND", "Không tìm thấy đơn hàng.");
   }
 
-  const reason = body.reason != null ? String(body.reason).trim() : "";
+  const fields = plainFields(body, ["actionId", "expectedStatus", "reason"]);
+  const actionId = typeof fields.actionId === "string" ? fields.actionId.trim() : "";
+  if (!UUID_RE.test(actionId)) {
+    throw new Problem(400, "INVALID_FIELD", "Mã thao tác hủy không hợp lệ.", "actionId");
+  }
+  const statuses = ["PENDING", "CONFIRMED", "SHIPPING", "COMPLETED", "CANCELLED"];
+  if (!statuses.includes(fields.expectedStatus)) {
+    throw new Problem(400, "INVALID_FIELD", "Trạng thái đơn hàng không hợp lệ.", "expectedStatus");
+  }
+  const reason = fields.reason != null ? String(fields.reason).trim() : "";
   if (reason.length > 200) {
     throw new Problem(400, "INVALID_FIELD", "Lý do hủy tối đa 200 ký tự.", "reason");
   }
@@ -514,9 +530,14 @@ export async function cancelCustomerOrder(uid, orderId, body = {}) {
   const db = catalogDb();
   const userRef = db.doc(`users/${uid}`);
   const orderRef = db.doc(`orders/${orderId}`);
+  const eventRef = orderRef.collection("events").doc(actionId);
 
   await db.runTransaction(async (tx) => {
-    const [userSnap, orderSnap] = await Promise.all([tx.get(userRef), tx.get(orderRef)]);
+    const [userSnap, orderSnap, eventSnap] = await Promise.all([
+      tx.get(userRef),
+      tx.get(orderRef),
+      tx.get(eventRef),
+    ]);
 
     if (!userSnap.exists) {
       throw new Problem(404, "NOT_FOUND", "Không tìm thấy hồ sơ khách hàng.");
@@ -529,7 +550,16 @@ export async function cancelCustomerOrder(uid, orderId, body = {}) {
     }
 
     const order = orderSnap.data();
-    if (order.orderStatus !== "PENDING") {
+    if (eventSnap.exists) {
+      const previous = eventSnap.data();
+      if (previous.actorUid !== uid || previous.action !== "CANCEL_ORDER" ||
+          previous.fromOrderStatus !== fields.expectedStatus || (previous.reason || "") !== reason) {
+        throw new Problem(409, "IDEMPOTENCY_KEY_REUSED", "Mã thao tác đã được dùng cho một yêu cầu khác.");
+      }
+      return;
+    }
+
+    if (order.orderStatus !== fields.expectedStatus || fields.expectedStatus !== "PENDING") {
       throw new Problem(
         409,
         "STATE_CONFLICT",
@@ -538,33 +568,58 @@ export async function cancelCustomerOrder(uid, orderId, body = {}) {
     }
 
     const items = Array.isArray(order.items) ? order.items : [];
+    if (!items.length) {
+      throw new Problem(409, "ORDER_SNAPSHOT_INVALID", "Không thể hoàn kho do đơn hàng không có dữ liệu sản phẩm.");
+    }
+
+    const quantities = new Map();
+    for (const item of items) {
+      if (typeof item.variantId !== "string" || !item.variantId.trim() || item.variantId.includes("/") ||
+          !Number.isSafeInteger(item.quantity) || item.quantity < 1) {
+        throw new Problem(409, "ORDER_SNAPSHOT_INVALID", "Không thể hoàn kho do dữ liệu sản phẩm trong đơn không hợp lệ.");
+      }
+      quantities.set(item.variantId, (quantities.get(item.variantId) || 0) + item.quantity);
+    }
+
+    const variantEntries = [...quantities.entries()];
     const variantSnaps = await Promise.all(
-      items.map((item) => tx.get(db.doc(`variants/${item.variantId}`)))
+      variantEntries.map(([variantId]) => tx.get(db.doc(`variants/${variantId}`)))
     );
 
     const couponCode = normalizeCouponCode(order.couponSnapshot?.code || "");
     const couponRef = couponCode ? db.doc(`coupons/${couponCode}`) : null;
     const couponSnap = couponRef ? await tx.get(couponRef) : null;
 
-    const now = FieldValue.serverTimestamp();
-
-    items.forEach((item, idx) => {
-      const vs = variantSnaps[idx];
-      if (vs && vs.exists) {
-        const curStock = Number(vs.data().stock || 0);
-        tx.update(vs.ref, {
-          stock: curStock + Number(item.quantity || 0),
-          updatedAt: now,
-        });
+    const stockUpdates = variantSnaps.map((variantSnap, index) => {
+      const [variantId, quantity] = variantEntries[index];
+      if (!variantSnap.exists) {
+        throw new Problem(409, "INVENTORY_MISSING", `Không tìm thấy SKU ${variantId} để hoàn kho.`);
       }
+      const currentStock = Number(variantSnap.data().stock);
+      const nextStock = currentStock + quantity;
+      if (!Number.isSafeInteger(currentStock) || currentStock < 0 || !Number.isSafeInteger(nextStock)) {
+        throw new Problem(409, "INVENTORY_INVALID", "Dữ liệu tồn kho không hợp lệ; chưa thể hủy đơn.");
+      }
+      return { ref: variantSnap.ref, stock: nextStock };
     });
 
+    let couponUpdate = null;
     if (couponRef && couponSnap && couponSnap.exists) {
-      const curUsed = Number(couponSnap.data().usedCount || 0);
-      tx.update(couponRef, {
-        usedCount: Math.max(0, curUsed - 1),
-        updatedAt: now,
-      });
+      const usedCount = Number(couponSnap.data().usedCount || 0);
+      if (!Number.isSafeInteger(usedCount) || usedCount < 1) {
+        throw new Problem(409, "COUPON_INVALID", "Lượt sử dụng mã giảm giá không hợp lệ; chưa thể hủy đơn.");
+      }
+      couponUpdate = { ref: couponRef, usedCount: usedCount - 1 };
+    } else if (couponRef) {
+      throw new Problem(409, "COUPON_MISSING", "Không tìm thấy mã giảm giá để hoàn lượt sử dụng.");
+    }
+
+    const now = FieldValue.serverTimestamp();
+    for (const update of stockUpdates) {
+      tx.update(update.ref, { stock: update.stock, updatedAt: now });
+    }
+    if (couponUpdate) {
+      tx.update(couponUpdate.ref, { usedCount: couponUpdate.usedCount, updatedAt: now });
     }
 
     tx.update(orderRef, {
@@ -574,11 +629,11 @@ export async function cancelCustomerOrder(uid, orderId, body = {}) {
       updatedAt: now,
     });
 
-    tx.set(orderRef.collection("events").doc(), {
+    tx.create(eventRef, {
       actorUid: uid,
       actorRole: "CUSTOMER",
       action: "CANCEL_ORDER",
-      fromOrderStatus: order.orderStatus,
+      fromOrderStatus: fields.expectedStatus,
       toOrderStatus: "CANCELLED",
       fromPaymentStatus: order.paymentStatus,
       toPaymentStatus: "VOID",

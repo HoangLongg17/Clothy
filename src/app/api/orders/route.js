@@ -9,9 +9,11 @@ export function GET(request) {
 }
 
 export function POST(request) {
+  let responseStatus = 201;
   return privateResponse(request, async (identity) => {
     const body = await jsonBody(request);
     const result = await createOrderAtomic(identity.uid, body ?? {});
+    responseStatus = result?.idempotentReplay ? 200 : 201;
     return result?.body ?? result;
-  }, 201);
+  }, () => responseStatus);
 }
