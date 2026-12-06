@@ -1,6 +1,10 @@
+import dns from "node:dns";
+dns.setDefaultResultOrder("ipv4first");
 import "server-only";
 import { applicationDefault, cert, getApps, initializeApp } from "firebase-admin/app";
-import { getFirestore } from "firebase-admin/firestore";
+import { getFirestore, initializeFirestore } from "firebase-admin/firestore";
+
+let cachedDb = null;
 
 export function catalogApp() {
   const projectId = process.env.FIREBASE_PROJECT_ID;
@@ -26,5 +30,12 @@ export function catalogApp() {
 }
 
 export function catalogDb() {
-  return getFirestore(catalogApp());
+  if (cachedDb) return cachedDb;
+  const app = catalogApp();
+  try {
+    cachedDb = initializeFirestore(app, { preferRest: true });
+  } catch {
+    cachedDb = getFirestore(app);
+  }
+  return cachedDb;
 }
