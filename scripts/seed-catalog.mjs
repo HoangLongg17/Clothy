@@ -103,3 +103,27 @@ try {
 } finally {
   await db.terminate();
 }
+save("coupons", "LOP10", {
+  type: "PERCENT",
+  value: 10,
+  minSubtotal: 300000,
+  maxDiscount: 50000,
+  startsAt: Timestamp.fromDate(new Date("2026-01-01T00:00:00Z")),
+  endsAt: Timestamp.fromDate(new Date("2027-01-01T00:00:00Z")),
+  maxUses: 3,
+  usedCount: 0,
+  active: true,
+  revision: 1,
+});
+save("coupons", "BAN30", {
+  type: "FIXED",
+  value: 30000,
+  minSubtotal: 100000,
+  maxDiscount: null,
+  startsAt: null,
+  endsAt: null,
+  maxUses: null,
+  usedCount: 0,
+  active: true,
+  revision: 1,
+});
