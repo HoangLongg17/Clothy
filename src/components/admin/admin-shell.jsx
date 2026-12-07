@@ -7,12 +7,13 @@ import { useSession } from "../account/session";
 import { Icon } from "../shop-ui";
 import { Feedback } from "../account/form-ui";
 
-const nav = [["san-pham", "Sản phẩm", "grid"], ["danh-muc", "Danh mục & thương hiệu", "rows"],
-  ["bang-kich-co", "Bảng kích cỡ", "ruler"], ["khach-hang", "Khách hàng", "user"]];
+const nav = [["don-hang", "Đơn hàng", "box"], ["san-pham", "Sản phẩm", "grid"],
+  ["danh-muc", "Danh mục & thương hiệu", "rows"], ["bang-kich-co", "Bảng kích cỡ", "ruler"],
+  ["khach-hang", "Khách hàng", "user"], ["ma-giam-gia", "Mã giảm giá", "tag"]];
 function Navigation({ section, close }) {
   return <nav aria-label="Quản trị cửa hàng">{nav.map(([url, text, icon]) => <Link key={url} href={"/admin/" + url} onClick={close}
     aria-current={section === url || (section === "thuong-hieu" && url === "danh-muc") ? "page" : undefined}>
-    {["rows", "grid"].includes(icon) ? <Image unoptimized alt="" width={19} height={19} src={"/icons/" + icon + ".svg"}/> : <Icon name={icon}/>}
+    {["box", "grid", "rows", "tag"].includes(icon) ? <Image unoptimized alt="" width={19} height={19} src={"/icons/" + icon + ".svg"}/> : <Icon name={icon}/>}
     {text}</Link>)}</nav>;
 }
 export function AdminShell({ children }) {
@@ -32,8 +33,8 @@ export function AdminShell({ children }) {
         <div><Link href="/tai-khoan">Tài khoản của tôi</Link><button onClick={logout}>Đăng xuất</button></div></details>
     </header><main id="admin-content" className="admin-content">{children}</main></div></div>;
 }
-export function Heading({ title, description, action }) {
-  return <header className="admin-heading"><p className="eyebrow">Quản trị</p><h1>{title}</h1>
+export function Heading({ title, description, action, eyebrow = "Quản trị" }) {
+  return <header className="admin-heading"><p className="eyebrow">{eyebrow}</p><h1>{title}</h1>
     {(description || action) && <div className="heading-actions"><p>{description}</p>{action}</div>}</header>;
 }
 export function Table({ label, heads, children, empty }) {

@@ -13,7 +13,9 @@ export async function privateResponse(request, work, status = 200) {
   try {
     const token = /^Bearer ([^\s]+)$/i.exec(request.headers.get("authorization") || "")?.[1];
     const identity = await verifyIdentity(token);
-    return Response.json(await work(identity), { status, headers });
+    const result = await work(identity);
+    const responseStatus = typeof status === "function" ? status(result) : status;
+    return Response.json(result, { status: responseStatus, headers });
   } catch (error) {
     const requestId = randomUUID();
     const known = error instanceof Problem;

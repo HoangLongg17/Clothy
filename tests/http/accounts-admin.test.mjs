@@ -31,6 +31,68 @@ async function call(path, token, method = "GET", body, expect = 200) {
   assert.match(res.headers.get("cache-control") || "", /no-store/);
   return data;
 }
+async function seedOrderCatalog({ productId, variantId, stock, couponCode, maxUses = 10 }) {
+  const brandId = productId + "-brand", categoryId = productId + "-category";
+  const sizeChartId = brandId + "~" + categoryId;
+  const batch = db.batch();
+  batch.set(db.doc("brands/" + brandId), { name: "Nhãn đặt đơn", active: true });
+  batch.set(db.doc("categories/" + categoryId), { name: "Áo đặt đơn", measureType: "CHEST", active: true });
+  batch.set(db.doc("sizeCharts/" + sizeChartId), {
+    brandId, categoryId, measureType: "CHEST", instruction: "Đo quanh ngực.",
+    rows: [{ size: "M", minCm: 90, maxCm: 96 }],
+  });
+  batch.set(db.doc("products/" + productId), {
+    name: "Áo kiểm thử đặt đơn", brandId, categoryId, sizeChartId, priceVnd: 200000, status: "ACTIVE",
+    description: "Áo mẫu được dùng để kiểm thử luồng đặt đơn.",
+    metaDescription: "Áo mẫu kiểm thử luồng đặt đơn của cửa hàng với thông tin mô tả đầy đủ.",
+    images: [{ file: "ao-thun-co-tron-v1.jpg", alt: "Áo kiểm thử" }],
+  });
+  batch.set(db.doc("variants/" + variantId), {
+    productId, size: "M", colorCode: "den", colorName: "Đen", stock, active: true,
+  });
+  if (couponCode) batch.set(db.doc("coupons/" + couponCode), {
+    active: true, type: "PERCENT", value: 10, minSubtotal: 0, maxDiscount: null,
+    startsAt: Timestamp.fromMillis(Date.now() - 60000),
+    endsAt: Timestamp.fromMillis(Date.now() + 3600000), maxUses, usedCount: 0,
+  });
+  await batch.commit();
+}
+async function addCartLine(uid, productId, variantId, quantity) {
+  const userRef = db.doc("users/" + uid);
+  const user = await userRef.get();
+  const cartRevision = Number(user.get("cartRevision") || 0) + 1;
+  await Promise.all([
+    userRef.update({ cartRevision }),
+    userRef.collection("cart").doc(variantId).set({
+      variantId, productId, quantity, priceSeenVnd: 200000,
+    }),
+  ]);
+  return cartRevision;
+}
+async function clearCartAndBumpRevision(uid) {
+  const userRef = db.doc("users/" + uid);
+  const [user, cart] = await Promise.all([userRef.get(), userRef.collection("cart").get()]);
+  const batch = db.batch();
+  for (const line of cart.docs) batch.delete(line.ref);
+  const cartRevision = Number(user.get("cartRevision") || 0) + 1;
+  batch.update(userRef, { cartRevision });
+  await batch.commit();
+  return cartRevision;
+}
+function checkoutPayload(quote, paymentMethod, couponCode) {
+  return {
+    cartRevision: quote.cartRevision,
+    paymentMethod,
+    ...(couponCode ? { couponCode } : {}),
+    shipTo: { recipientName: "Người nhận thử", phone: "0900000001", address: "Địa chỉ kiểm thử đặt đơn" },
+    expected: {
+      items: quote.items.map((item) => ({
+        variantId: item.variantId, quantity: item.quantity, unitPrice: item.unitPrice, lineTotal: item.lineTotal,
+      })),
+      subtotal: quote.subtotal, discount: quote.discount, shippingFee: quote.shippingFee, grandTotal: quote.grandTotal,
+    },
+  };
+}
 before(async () => {
   server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "--hostname","127.0.0.1","--port","0"], {
     env: { ...process.env, FIREBASE_PROJECT_ID: projectId, NEXT_TELEMETRY_DISABLED:"1" }, stdio:["ignore","pipe","inherit"] });
@@ -39,7 +101,7 @@ before(async () => {
     if (found) { origin = found[0]; break; }
   }
   assert.ok(origin, "Chạy npm run build trước.");
-  for (const who of ["a","b","admin"]) {
+  for (const who of ["a","b","c","admin"]) {
     const email = prefix + "-" + who + "@example.test";
     const created = await identity("signUp", { email, password:pass, returnSecureToken:true });
     assert.equal(created.status,200, JSON.stringify(created.data.error));
@@ -248,6 +310,320 @@ test("FR-40/41 · tìm khách, đúng chủ đơn, khóa phiên cũ, giữ giỏ
   const events = await db.collection("adminEvents").where("targetId","==",a.uid).get();
   assert.deepEqual(events.docs.map((s) => s.get("action")).sort(),["LOCK_CUSTOMER","UNLOCK_CUSTOMER"]);
   for (const e of events.docs) { assert.ok(e.get("createdAt")); assert.equal(e.get("actorUid"),admin.uid); }
+});
+
+test("FR-27–33 · đối chiếu checkout, retry, bản chụp, thanh toán mô phỏng và hủy hoàn tài nguyên", async () => {
+  const couponCode = ("QA" + prefix.replace(/[^a-z0-9]/gi, "")).toUpperCase().slice(0, 20);
+  const productId = prefix + "-checkout";
+  const variantId = productId + "-sku";
+  await seedOrderCatalog({ productId, variantId, stock: 2, couponCode });
+  const cartRevision = await addCartLine(users.b.uid, productId, variantId, 2);
+  const quote = await call("/api/checkout/quote", users.b.token, "POST", { cartRevision, couponCode });
+  assert.equal(quote.subtotal, 400000);
+  assert.equal(quote.discount, 40000);
+  assert.equal(quote.shippingFee, 25000);
+  assert.equal(quote.grandTotal, 385000);
+
+  const requestId = randomUUID();
+  const body = checkoutPayload(quote, "COD", couponCode);
+  await call("/api/orders", users.b.token, "POST", {
+    requestId, ...body, shipTo: { ...body.shipTo, phone: "123" },
+  }, 400);
+  await call("/api/orders", users.b.token, "POST", {
+    requestId, ...body, expected: { ...body.expected, items: [null] },
+  }, 400);
+  const created = await call("/api/orders", users.b.token, "POST", { requestId, ...body }, 201);
+  const replay = await call("/api/orders", users.b.token, "POST", { requestId, ...body }, 200);
+  assert.equal(replay.orderId, created.orderId);
+  const keyStatus = await call("/api/me/checkout-requests/" + requestId, users.b.token);
+  assert.equal(keyStatus.orderId, created.orderId);
+  assert.equal(keyStatus.key, requestId);
+  await call("/api/me/checkout-requests/" + requestId, users.c.token, "GET", null, 404);
+  await call("/api/me/checkout-requests/" + randomUUID(), users.b.token, "GET", null, 404);
+  await call("/api/me/checkout-requests/invalid", users.b.token, "GET", null, 400);
+  const changedAddress = { ...body, shipTo: { ...body.shipTo, address: "Địa chỉ khác sau khi xem" } };
+  const reused = await call("/api/orders", users.b.token, "POST", { requestId, ...changedAddress }, 409);
+  assert.equal(reused.error.code, "KEY_REUSED");
+
+  const detail = await call("/api/orders/" + created.orderId, users.b.token);
+  assert.equal(detail.orderStatus, "PENDING");
+  assert.equal(detail.paymentStatus, "COD_DUE");
+  assert.equal(detail.shipTo.address, body.shipTo.address);
+  assert.equal(detail.items[0].productName, "Áo kiểm thử đặt đơn");
+  assert.equal(detail.items[0].unitPrice, 200000);
+  assert.equal(detail.items[0].lineTotal, 400000);
+  assert.ok(detail.createdAt);
+  assert.ok((await call("/api/orders", users.b.token)).items.some((order) => order.id === created.orderId && order.createdAt));
+  const productPath = "/api/admin/products/" + productId;
+  const originalProduct = await call(productPath, users.admin.token);
+  await call(productPath, users.admin.token, "PATCH", {
+    expectedRevision: originalProduct.revision, name: "Áo đã đổi tên", priceVnd: 250000,
+  });
+  const changedProduct = await call(productPath, users.admin.token);
+  await call(productPath, users.admin.token, "PATCH", {
+    expectedRevision: changedProduct.revision, status: "HIDDEN",
+  });
+  assert.equal((await fetch(origin + "/api/products/" + productId)).status, 404);
+  const searchedOrder = await call("/api/admin/orders?orderCode=" + created.orderId, users.admin.token);
+  assert.equal(searchedOrder.items[0].id, created.orderId);
+  assert.ok((await call("/api/admin/orders?status=PENDING", users.admin.token)).items.some((order) => order.id === created.orderId));
+  const adminSnapshot = await call("/api/admin/orders/" + created.orderId, users.admin.token);
+  assert.equal(adminSnapshot.items[0].productName, "Áo kiểm thử đặt đơn");
+  assert.equal(adminSnapshot.items[0].unitPrice, 200000);
+  const historyAfterProductEdit = await call("/api/orders/" + created.orderId, users.b.token);
+  assert.equal(historyAfterProductEdit.items[0].productName, "Áo kiểm thử đặt đơn");
+  assert.equal(historyAfterProductEdit.items[0].unitPrice, 200000);
+  assert.equal(historyAfterProductEdit.shipTo.address, body.shipTo.address);
+  assert.equal((await db.doc("variants/" + variantId).get()).get("stock"), 0);
+  assert.equal((await db.doc("coupons/" + couponCode).get()).get("usedCount"), 1);
+  assert.equal((await db.doc("users/" + users.b.uid + "/cart/" + variantId).get()).exists, false);
+  assert.equal((await db.doc("orders/" + created.orderId).collection("events").get()).size, 1);
+
+  const variantRef = db.doc("variants/" + variantId);
+  const variantBeforeDelete = await variantRef.get();
+  await variantRef.delete();
+  const cancelRequest = { actionId: randomUUID(), expectedStatus: "PENDING" };
+  const missingSku = await call("/api/orders/" + created.orderId + "/cancel", users.b.token, "POST", cancelRequest, 409);
+  assert.equal(missingSku.error.code, "INVENTORY_MISSING");
+  assert.equal((await db.doc("orders/" + created.orderId).get()).get("orderStatus"), "PENDING");
+  assert.equal((await db.doc("coupons/" + couponCode).get()).get("usedCount"), 1);
+  await variantRef.set(variantBeforeDelete.data());
+  await variantRef.update({ active: false });
+  await db.doc("coupons/" + couponCode).update({ endsAt: Timestamp.fromMillis(Date.now() - 1000) });
+  const cancelled = await call("/api/orders/" + created.orderId + "/cancel", users.b.token, "POST", cancelRequest);
+  assert.equal(cancelled.orderStatus, "CANCELLED");
+  assert.equal(cancelled.paymentStatus, "VOID");
+  const replayedCancel = await call("/api/orders/" + created.orderId + "/cancel", users.b.token, "POST", cancelRequest);
+  assert.equal(replayedCancel.orderStatus, "CANCELLED");
+  await call("/api/orders/" + created.orderId + "/cancel", users.b.token, "POST", {
+    ...cancelRequest, reason: "Nội dung khác",
+  }, 409);
+  await call("/api/orders/" + created.orderId + "/cancel", users.b.token, "POST", {
+    actionId: randomUUID(), expectedStatus: "PENDING",
+  }, 409);
+  assert.equal((await db.doc("variants/" + variantId).get()).get("stock"), 2);
+  assert.equal((await db.doc("coupons/" + couponCode).get()).get("usedCount"), 0);
+  assert.equal((await db.doc("orders/" + created.orderId).collection("events").get()).size, 2);
+
+  const bankProduct = prefix + "-bank";
+  const bankVariant = bankProduct + "-sku";
+  await seedOrderCatalog({ productId: bankProduct, variantId: bankVariant, stock: 1 });
+  const bankRevision = await addCartLine(users.c.uid, bankProduct, bankVariant, 1);
+  const bankQuote = await call("/api/checkout/quote", users.c.token, "POST", { cartRevision: bankRevision });
+  const bankBody = checkoutPayload(bankQuote, "BANK_SIM");
+  const bankOrder = await call("/api/orders", users.c.token, "POST", { requestId: randomUUID(), ...bankBody }, 201);
+  const bankDetail = await call("/api/orders/" + bankOrder.orderId, users.c.token);
+  assert.match(bankDetail.paymentRef, new RegExp("^DEMO-" + bankOrder.orderId + "$"));
+  assert.equal(bankDetail.paymentStatus, "SIM_PENDING");
+  const bankActionPath = "/api/admin/orders/" + bankOrder.orderId + "/actions";
+  const confirmBank = { actionId: randomUUID(), action: "CONFIRM_BANK_SIM", expectedStatus: "PENDING" };
+  await call(bankActionPath, users.c.token, "POST", confirmBank, 403);
+  await call(bankActionPath, users.admin.token, "POST", confirmBank);
+  const confirmedBank = await call("/api/orders/" + bankOrder.orderId, users.c.token);
+  assert.equal(confirmedBank.orderStatus, "CONFIRMED");
+  assert.equal(confirmedBank.paymentStatus, "SIM_PAID");
+  await call("/api/orders/" + bankOrder.orderId + "/cancel", users.c.token, "POST", {
+    actionId: randomUUID(), expectedStatus: "PENDING",
+  }, 409);
+});
+
+test("FR-28 · tranh SKU cuối và lượt mã cuối chỉ tạo một đơn, giỏ bên thua còn nguyên", async () => {
+  const productId = prefix + "-race";
+  const variantId = productId + "-sku";
+  await seedOrderCatalog({ productId, variantId, stock: 1 });
+  const revisions = await Promise.all([users.b, users.c].map((user) =>
+    addCartLine(user.uid, productId, variantId, 1)));
+  const quotes = await Promise.all([users.b, users.c].map((user, index) =>
+    call("/api/checkout/quote", user.token, "POST", { cartRevision: revisions[index] })));
+  const attempts = await Promise.all([users.b, users.c].map(async (user, index) => {
+    const response = await fetch(origin + "/api/orders", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + user.token, "Content-Type": "application/json" },
+      body: JSON.stringify({ requestId: randomUUID(), ...checkoutPayload(quotes[index], "COD") }),
+    });
+    return { uid: user.uid, status: response.status, data: await response.json() };
+  }));
+  assert.deepEqual(attempts.map((attempt) => attempt.status).sort(), [201, 409]);
+  const winner = attempts.find((attempt) => attempt.status === 201);
+  const loser = attempts.find((attempt) => attempt.status === 409);
+  assert.equal(loser.data.error.code, "STOCK_CHANGED");
+  assert.equal((await db.doc("variants/" + variantId).get()).get("stock"), 0);
+  assert.equal((await db.doc("orders/" + winner.data.orderId).get()).exists, true);
+  assert.equal((await db.doc("users/" + winner.uid + "/cart/" + variantId).get()).exists, false);
+  assert.equal((await db.doc("users/" + loser.uid + "/cart/" + variantId).get()).exists, true);
+
+  const couponProduct = prefix + "-coupon-race";
+  const couponVariant = couponProduct + "-sku";
+  const couponCode = ("RACE" + prefix.replace(/[^a-z0-9]/gi, "")).toUpperCase().slice(0, 20);
+  await seedOrderCatalog({ productId: couponProduct, variantId: couponVariant, stock: 2, couponCode, maxUses: 1 });
+  const baseRevisions = await Promise.all([users.b, users.c].map((user) => clearCartAndBumpRevision(user.uid)));
+  const couponRevisions = await Promise.all([users.b, users.c].map((user, index) =>
+    addCartLine(user.uid, couponProduct, couponVariant, 1).then(() => baseRevisions[index] + 1)));
+  const couponQuotes = await Promise.all([users.b, users.c].map((user, index) =>
+    call("/api/checkout/quote", user.token, "POST", {
+      cartRevision: couponRevisions[index], couponCode,
+    })));
+  const couponAttempts = await Promise.all([users.b, users.c].map(async (user, index) => {
+    const response = await fetch(origin + "/api/orders", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + user.token, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        requestId: randomUUID(), ...checkoutPayload(couponQuotes[index], "COD", couponCode),
+      }),
+    });
+    return { uid: user.uid, status: response.status, data: await response.json() };
+  }));
+  assert.deepEqual(couponAttempts.map((attempt) => attempt.status).sort(), [201, 422]);
+  const couponWinner = couponAttempts.find((attempt) => attempt.status === 201);
+  const couponLoser = couponAttempts.find((attempt) => attempt.status === 422);
+  assert.equal(couponLoser.data.error.code, "COUPON_INVALID");
+  assert.equal((await db.doc("variants/" + couponVariant).get()).get("stock"), 1);
+  assert.equal((await db.doc("coupons/" + couponCode).get()).get("usedCount"), 1);
+  assert.equal((await db.doc("users/" + couponWinner.uid + "/cart/" + couponVariant).get()).exists, false);
+  assert.equal((await db.doc("users/" + couponLoser.uid + "/cart/" + couponVariant).get()).exists, true);
+});
+
+test("FR-42–45 · quản lý trạng thái đơn, hoàn kho và điều chỉnh tồn idempotent", async () => {
+  const { a, b, admin } = users;
+  const variantId = prefix + "-order-stock";
+  const couponCode = ("QA" + prefix.replace(/[^a-z0-9]/gi, "")).toUpperCase().slice(0, 20);
+  const stockRef = db.doc("variants/" + variantId);
+  const couponRef = db.doc("coupons/" + couponCode);
+  await stockRef.set({ stock: 8, active: false, productId: prefix, size: "M", colorCode: "den" });
+  await couponRef.set({ usedCount: 1, active: true });
+
+  const completedId = prefix + "-managed-cod";
+  await db.doc("orders/" + completedId).set({
+    uid: a.uid, orderCode: completedId, orderStatus: "PENDING", paymentMethod: "COD", paymentStatus: "COD_DUE",
+    grandTotal: 225000, subtotal: 200000, discount: 0, shippingFee: 25000, createdAt: Timestamp.now(),
+    shipTo: { recipientName: "Người nhận thử", phone: "0900000001", address: "Địa chỉ kiểm thử đơn hàng" },
+    items: [{ variantId, quantity: 1, unitPrice: 200000, lineTotal: 200000 }],
+  });
+  await call("/api/admin/orders", b.token, "GET", null, 403);
+  const pending = await call("/api/admin/orders?status=PENDING", admin.token);
+  assert.ok(pending.items.some((item) => item.id === completedId));
+  assert.equal((await call("/api/admin/orders?orderCode=" + completedId, admin.token)).items[0].id, completedId);
+  const detail = await call("/api/admin/orders/" + completedId, admin.token);
+  assert.equal(detail.shipTo.recipientName, "Người nhận thử");
+  assert.equal(detail.items[0].variantId, variantId);
+  assert.equal(detail.items[0].unitPrice, 200000);
+  assert.equal(detail.items[0].lineTotal, 200000);
+
+  const actionPath = "/api/admin/orders/" + completedId + "/actions";
+  await call(actionPath, admin.token, "POST", {
+    actionId: randomUUID(), action: "START_SHIPPING", expectedStatus: "PENDING",
+  }, 409);
+  const confirm = { actionId: randomUUID(), action: "CONFIRM_COD", expectedStatus: "PENDING" };
+  assert.equal((await call(actionPath, admin.token, "POST", confirm)).orderStatus, "CONFIRMED");
+  assert.equal((await call(actionPath, admin.token, "POST", confirm)).replayed, true);
+  await call(actionPath, admin.token, "POST", { ...confirm, actionId: randomUUID() }, 409);
+  await call(actionPath, admin.token, "POST", {
+    actionId: randomUUID(), action: "START_SHIPPING", expectedStatus: "CONFIRMED",
+  });
+  await call(actionPath, admin.token, "POST", {
+    actionId: randomUUID(), action: "COMPLETE", expectedStatus: "SHIPPING",
+  });
+  assert.equal((await db.doc("orders/" + completedId).get()).get("paymentStatus"), "COD_COLLECTED");
+  await call(actionPath, admin.token, "POST", {
+    actionId: randomUUID(), action: "CANCEL", expectedStatus: "COMPLETED", reason: "Khách yêu cầu hủy",
+  }, 409);
+  assert.ok((await call("/api/admin/orders?status=COMPLETED", admin.token)).items.some((item) => item.id === completedId));
+  assert.ok(!(await call("/api/admin/orders?status=SHIPPING", admin.token)).items.some((item) => item.id === completedId));
+
+  const cancelledId = prefix + "-managed-cancel";
+  await db.doc("orders/" + cancelledId).set({
+    uid: a.uid, orderCode: cancelledId, orderStatus: "PENDING", paymentMethod: "BANK_SIM", paymentStatus: "SIM_PENDING",
+    grandTotal: 225000, subtotal: 200000, discount: 0, shippingFee: 25000, createdAt: Timestamp.now(),
+    shipTo: { recipientName: "Người nhận thử", phone: "0900000001", address: "Địa chỉ kiểm thử đơn hàng" },
+    items: [{ variantId, quantity: 2, unitPrice: 200000, lineTotal: 400000 }], couponSnapshot: { code: couponCode },
+  });
+  const cancelPath = "/api/admin/orders/" + cancelledId + "/actions";
+  await call(cancelPath, admin.token, "POST", {
+    actionId: randomUUID(), action: "CONFIRM_BANK_SIM", expectedStatus: "PENDING",
+  });
+  const cancel = { actionId: randomUUID(), action: "CANCEL", expectedStatus: "CONFIRMED", reason: "Khách yêu cầu hủy" };
+  await call(cancelPath, admin.token, "POST", cancel);
+  await call(cancelPath, admin.token, "POST", cancel);
+  assert.equal((await db.doc("orders/" + cancelledId).get()).get("paymentStatus"), "VOID");
+  const cancelledEvents = await db.doc("orders/" + cancelledId).collection("events").get();
+  assert.equal(cancelledEvents.size, 2);
+  assert.ok(cancelledEvents.docs.some((event) =>
+    event.get("action") === "CANCEL" && event.get("fromPaymentStatus") === "SIM_PAID" && event.get("toPaymentStatus") === "VOID"));
+  assert.equal((await stockRef.get()).get("stock"), 10);
+  assert.equal((await couponRef.get()).get("usedCount"), 0);
+
+  const pendingCancelVariant = prefix + "-pending-cancel-stock";
+  await db.doc("variants/" + pendingCancelVariant).set({ stock: 1, active: false });
+  const pendingCancelId = prefix + "-managed-pending-cancel";
+  await db.doc("orders/" + pendingCancelId).set({
+    uid: a.uid, orderCode: pendingCancelId, orderStatus: "PENDING", paymentMethod: "COD", paymentStatus: "COD_DUE",
+    grandTotal: 225000, subtotal: 200000, discount: 0, shippingFee: 25000, createdAt: Timestamp.now(),
+    items: [{ variantId: pendingCancelVariant, quantity: 1, unitPrice: 200000, lineTotal: 200000 }],
+  });
+  await call("/api/admin/orders/" + pendingCancelId + "/actions", admin.token, "POST", {
+    actionId: randomUUID(), action: "CANCEL", expectedStatus: "PENDING", reason: "Khách yêu cầu hủy",
+  });
+  assert.equal((await db.doc("orders/" + pendingCancelId).get()).get("orderStatus"), "CANCELLED");
+  assert.equal((await db.doc("variants/" + pendingCancelVariant).get()).get("stock"), 2);
+
+  const adjustment = { adjustmentId: randomUUID(), delta: 3, reason: "Kiểm đếm nhập thêm" };
+  const adjustmentPath = "/api/admin/variants/" + variantId + "/adjust";
+  await call(adjustmentPath, b.token, "POST", adjustment, 403);
+  const adjusted = await call(adjustmentPath, admin.token, "POST", adjustment);
+  assert.equal(adjusted.stockBefore, 10);
+  assert.equal(adjusted.stockAfter, 13);
+  const replayedAdjustment = await call(adjustmentPath, admin.token, "POST", adjustment);
+  assert.equal(replayedAdjustment.replayed, true);
+  assert.equal(replayedAdjustment.stockBefore, 10);
+  assert.equal(replayedAdjustment.stockAfter, 13);
+  await call(adjustmentPath, admin.token, "POST", { ...adjustment, delta: 4 }, 409);
+  await call(adjustmentPath, admin.token, "POST", {
+    adjustmentId: randomUUID(), delta: -20, reason: "Xuất vượt tồn kho",
+  }, 422);
+  assert.equal((await stockRef.get()).get("stock"), 13);
+  const adjustmentEvent = await db.doc("adminEvents/" + adjustment.adjustmentId).get();
+  assert.equal(adjustmentEvent.get("actorUid"), admin.uid);
+  assert.equal(adjustmentEvent.get("targetId"), variantId);
+  assert.equal(adjustmentEvent.get("delta"), 3);
+  assert.equal(adjustmentEvent.get("beforeStock"), 10);
+  assert.equal(adjustmentEvent.get("afterStock"), 13);
+  assert.equal(adjustmentEvent.get("reason"), adjustment.reason);
+  assert.ok(adjustmentEvent.get("createdAt").toMillis());
+  const lowStockRef = db.doc("variants/" + prefix + "-low-stock");
+  await lowStockRef.set({ stock: 1 });
+  await call("/api/admin/variants/" + lowStockRef.id + "/adjust", admin.token, "POST", {
+    adjustmentId: randomUUID(), delta: -2, reason: "Xuất vượt tồn thực tế",
+  }, 422);
+  assert.equal((await lowStockRef.get()).get("stock"), 1);
+
+  const racedId = prefix + "-managed-race";
+  await db.doc("orders/" + racedId).set({
+    uid: a.uid, orderCode: racedId, orderStatus: "CONFIRMED", paymentMethod: "COD", paymentStatus: "COD_DUE",
+    grandTotal: 225000, subtotal: 200000, discount: 0, shippingFee: 25000, createdAt: Timestamp.now(),
+    shipTo: { recipientName: "Người nhận thử", phone: "0900000001", address: "Địa chỉ kiểm thử đơn hàng" },
+    items: [{ variantId, quantity: 1, unitPrice: 200000, lineTotal: 200000 }],
+  });
+  const racePath = "/api/admin/orders/" + racedId + "/actions";
+  const raceActions = [
+    { actionId: randomUUID(), action: "CANCEL", expectedStatus: "CONFIRMED", reason: "Khách yêu cầu hủy" },
+    { actionId: randomUUID(), action: "START_SHIPPING", expectedStatus: "CONFIRMED" },
+  ];
+  const raceResults = await Promise.all(raceActions.map(async (action) => {
+    const response = await fetch(origin + racePath, {
+      method: "POST",
+      headers: { Authorization: "Bearer " + admin.token, "Content-Type": "application/json" },
+      body: JSON.stringify(action),
+    });
+    return { status: response.status, data: await response.json() };
+  }));
+  assert.deepEqual(raceResults.map((result) => result.status).sort(), [200, 409]);
+  const racedOrder = await db.doc("orders/" + racedId).get();
+  assert.ok(["CANCELLED", "SHIPPING"].includes(racedOrder.get("orderStatus")));
+  assert.equal((await db.doc("orders/" + racedId).collection("events").get()).size, 1);
+  assert.equal((await stockRef.get()).get("stock"), racedOrder.get("orderStatus") === "CANCELLED" ? 14 : 13);
+  await call(racePath, admin.token, "POST", {
+    actionId: randomUUID(), action: "CANCEL", expectedStatus: "SHIPPING", reason: "Khách yêu cầu hủy",
+  }, 409);
 });
 
 test("FR-16 · nhận liên kết đặt lại trong Auth Emulator và đăng nhập bằng mật khẩu mới", async () => {

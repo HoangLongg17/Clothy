@@ -12,7 +12,7 @@ import { Field, Feedback } from "../account/form-ui";
 import { Badge, Heading, SaveFooter, Table } from "./admin-shell";
 
 const base = "/api/admin/";
-export function Products({ id, creating }) {
+export function Products({ id, creating, startingTab }) {
   if (!id && !creating) return <><Heading title="Sản phẩm" description="Chọn một sản phẩm để sửa nội dung, SEO và biến thể."
     action={<Link className="button" href="/admin/san-pham?tao=1">Thêm sản phẩm <span aria-hidden="true">＋</span></Link>}/>
     <DataView paths={[base + "products", base + "categories"]}>{([products, categories]) =>
@@ -23,12 +23,13 @@ export function Products({ id, creating }) {
   const paths = ["categories", "brands", "size-charts"].map((p) => base + p);
   if (id) paths.push(base + "products/" + encodeURIComponent(id), base + "variants?productId=" + encodeURIComponent(id));
   return <DataView paths={paths}>{([cats, brands, charts, p, variants], reload) => <ProductWorkspace
-    key={p?.id || "new"} product={p} cats={cats.items} brands={brands.items} charts={charts.items} variants={variants?.items || []} reload={reload}/>}</DataView>;
+    key={p?.id || "new"} product={p} cats={cats.items} brands={brands.items} charts={charts.items} variants={variants?.items || []}
+    startingTab={startingTab} reload={reload}/>}</DataView>;
 }
 
 function ProductWorkspace(props) {
-  const { product, charts, variants, reload } = props;
-  const [tab, setTab] = useState("info");
+  const { product, charts, variants, reload, startingTab } = props;
+  const [tab, setTab] = useState(startingTab === "variants" ? "variants" : "info");
   const chart = charts.find((c) => c.id === product?.sizeChartId);
   return <><Heading title={product?.name || "Tạo sản phẩm nháp"}/>
     {product && <div className="tab-row" aria-label="Nội dung sản phẩm"><button aria-pressed={tab === "info"} onClick={() => setTab("info")}>Thông tin sản phẩm</button>
@@ -109,6 +110,9 @@ function Variants({ product, chart, items, reload }) {
     <Table label="Biến thể sản phẩm" empty={!items.length} heads={["Size","Mã màu","Màu sắc","Tồn bán","Trạng thái","Thao tác"]}>
       {items.map((v) => <tr key={v.id}><th scope="row">{v.size}</th><td>{v.colorCode}</td><td>{v.colorName}</td><td>{v.stock}</td>
         <td><Badge active={v.active}>{v.active ? "Hoạt động" : "Đã ẩn"}</Badge></td>
-        <td><button type="button" className="row-button" disabled={state.busy} onClick={() => toggle(v)}>{v.active ? "Ẩn biến thể" : "Kích hoạt"}</button></td></tr>)}
+        <td><button type="button" className="row-button" disabled={state.busy} onClick={() => toggle(v)}>{v.active ? "Ẩn biến thể" : "Kích hoạt"}</button>
+          <Link className="row-button" href={"/admin/san-pham/" + encodeURIComponent(product.id) + "/dieu-chinh-ton-kho/" + encodeURIComponent(v.id)}>
+            Điều chỉnh tồn
+          </Link></td></tr>)}
     </Table></section>;
 }
