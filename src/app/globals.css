@@ -478,3 +478,36 @@ summary::-webkit-details-marker { display: none; }
   justify-content: center;
   border-radius: 3px;
 }
+
+.chatbot-widget { position: fixed; z-index: 1000; right: 24px; bottom: 24px; }
+.chatbot-toggle {
+  display: grid; width: 60px; height: 60px; place-items: center; border: 0; border-radius: 50%;
+  background: var(--wine); color: #fff; box-shadow: 0 4px 18px #241f1b3d; font-size: 34px; line-height: 1;
+}
+.chatbot-toggle:hover { background: #58222c; }
+.chatbot-toggle svg { width: 27px; height: 27px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.chatbot-panel {
+  position: absolute; right: 0; bottom: 76px; display: flex; flex-direction: column;
+  width: min(380px, calc(100vw - 32px)); height: min(520px, calc(100dvh - 120px));
+  min-height: 300px; overflow: hidden; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--paper); box-shadow: 0 8px 32px #241f1b33;
+}
+.chatbot-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 18px; background: var(--wine); color: #fff; }
+.chatbot-header div { display: grid; }
+.chatbot-header span { font-size: 12px; opacity: .85; }
+.chatbot-close { width: 36px; height: 36px; border: 0; border-radius: 50%; background: transparent; color: #fff; font-size: 26px; line-height: 1; }
+.chatbot-close:hover { background: #ffffff20; }
+.chatbot-messages { display: flex; flex: 1; flex-direction: column; gap: 12px; overflow-y: auto; padding: 16px; }
+.chatbot-message { max-width: 88%; padding: 10px 12px; border-radius: 12px; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.chatbot-message-assistant { align-self: flex-start; background: #eee8df; }
+.chatbot-message-user { align-self: flex-end; background: var(--wine); color: #fff; }
+.chatbot-message-error { color: #8a1f2c; }
+.chatbot-form { display: flex; gap: 8px; padding: 12px; border-top: 1px solid var(--line); background: #fff; }
+.chatbot-form input { flex: 1; min-width: 0; padding: 9px 10px; border: 1px solid var(--line); border-radius: 4px; background: #fff; font-size: 14px; }
+.chatbot-form button { min-width: 52px; border: 0; border-radius: 4px; background: var(--wine); color: #fff; font-size: 14px; font-weight: 700; }
+.chatbot-form button:disabled { background: #a68b8d; cursor: not-allowed; }
+@media (max-width: 500px) {
+  .chatbot-widget { right: 16px; bottom: max(16px, env(safe-area-inset-bottom)); }
+  .chatbot-toggle { width: 54px; height: 54px; }
+  .chatbot-panel { bottom: 68px; height: min(520px, calc(100dvh - 100px)); }
+}
