@@ -53,6 +53,8 @@ Dùng chế độ này khi cần xem dữ liệu chung trên `clothy-291106`. M�
 | `npm run test:catalog` | Kiểm thử tích hợp danh mục, bộ lọc, trang sản phẩm, bảng size và giỏ hàng trên Firestore Emulator. |
 | `npm run test:product-pages` | Kiểm thử phản hồi HTTP bằng bản production. Cần build trước, bộ test tự mở máy chủ tạm. |
 
+**Chatbot tư vấn.** Chatbot chạy riêng ở thư mục `chatbot/`. Làm theo [hướng dẫn chatbot](./chatbot/README.md), cấu hình `GEMINI_API_KEY`, rồi chạy `npm start` trong thư mục đó; frontend cần chạy riêng như bình thường. Widget chat nổi hiển thị trên trang khách hàng và tự ẩn trong khu vực `/admin`.
+
 **Chạy toàn bộ kiểm tra.** Giữ Emulator ở Terminal 1, dừng web bằng `Ctrl+C` trong Terminal 2 và chạy lần lượt tại đó. Hai bộ test dùng mã dự án Emulator riêng.
 
 ```sh
@@ -83,12 +85,14 @@ npm run test:product-pages
 | Vị trí | Nội dung |
 | --- | --- |
 | [src/app](./src/app) · [src/components](./src/components) | Các trang Next.js, API và thành phần giao diện dùng chung cho desktop và mobile. |
+| [chatbot](./chatbot) | Backend Express riêng dùng Google Gemini; cần cấu hình `.env` theo `chatbot/.env.example`. |
 | [src/lib/server](./src/lib/server) | Kết nối Firebase Admin, truy vấn danh mục, tư vấn size, giao dịch cập nhật giỏ và metadata. |
 | [public/images](./public/images) | Ảnh sản phẩm. `products/{slug}.images[].file` chứa tên file, `alt` chứa mô tả ảnh. |
 | [scripts](./scripts) · [tests](./tests) | Công cụ nạp mẫu, đồng bộ khóa tìm kiếm và các bộ kiểm thử. |
 | [firestore.rules](./firestore.rules) · [firestore.indexes.json](./firestore.indexes.json) | Quy tắc truy cập Firestore và các chỉ mục phục vụ tìm kiếm, lọc. |
 
 - `GET /api/products` nhận `q`, `category`, `brand`, `size`, `color` và `page`. Kết quả gồm `items`, `page`, `pageSize` và `hasNext`. [Thử truy vấn M đen](http://localhost:3000/api/products?category=ao&brand=thuong-hieu-a&size=M&color=den)
+- `GET /api/chatbot/context` cung cấp tối đa 50 sản phẩm đang bán và các mã giảm giá còn hiệu lực cho backend riêng trong `chatbot/`.
 - `GET /api/products/{slug}` trả sản phẩm, bảng size và các biến thể đang hoạt động. Sản phẩm ẩn hoặc không tồn tại trả `404`. [Xem JSON của Áo thun cổ tròn](http://localhost:3000/api/products/ao-thun-co-tron)
 - Quản trị dùng `GET` và `POST /api/admin/size-charts` để liệt kê và tạo bảng. `GET` và `PATCH /api/admin/size-charts/{brandId}~{categoryId}` đọc hoặc sửa một bảng. Khi sửa, gửi `expectedRevision` từ lần đọc gần nhất. Firestore lưu bảng trong `sizeCharts`, nơi trang sản phẩm và tư vấn size đọc dữ liệu.
 - `POST /api/size-advice` nhận JSON, ví dụ `{"productId":"ao-khoac-nhe","measurementCm":92,"colorCode":"den"}`. `colorCode` là tùy chọn. Khi khớp, phản hồi gồm `size`, `range`, `reason`, `selectedColor` và `availableColors`. Số đo hợp lệ ngoài bảng cho `200` với `NO_MATCH`. Đầu vào sai cho `400` kèm tên trường. Số đo chỉ dùng trong yêu cầu hiện tại.

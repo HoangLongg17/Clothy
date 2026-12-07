@@ -1,4 +1,6 @@
 import "./globals.css";
+import { Suspense } from "react";
+import ChatbotWidget from "@/components/chatbot-widget";
 
 export const metadata = {
   title: { default: "CLOTHY · Thời trang thường nhật", template: "%s · CLOTHY" },
@@ -6,5 +8,5 @@ export const metadata = {
 };
 
 export default function RootLayout({ children }) {
-  return <html lang="vi"><body>{children}</body></html>;
+  return <html lang="vi"><body>{children}<Suspense fallback={null}><ChatbotWidget /></Suspense></body></html>;
 }
