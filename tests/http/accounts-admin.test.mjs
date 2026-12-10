@@ -106,6 +106,19 @@ before(async () => {
     const created = await identity("signUp", { email, password:pass, returnSecureToken:true });
     assert.equal(created.status,200, JSON.stringify(created.data.error));
     users[who] = { uid: created.data.localId, token:created.data.idToken, email };
+    // These fixtures exercise private operations. Complete the normal verification
+    // exchange using the local test inbox. Leave the admin unverified on purpose.
+    if (who !== "admin") {
+      const sent = await identity("sendOobCode", { requestType:"VERIFY_EMAIL", idToken:users[who].token });
+      assert.equal(sent.status, 200);
+      const inbox = await fetch(authHost + "/emulator/v1/projects/" + projectId + "/oobCodes");
+      const mail = (await inbox.json()).oobCodes.find((entry) => entry.email === email);
+      assert.ok(mail?.oobCode, "Thiếu liên kết xác minh trong hộp thư kiểm thử.");
+      assert.equal((await identity("update", { oobCode:mail.oobCode })).status, 200);
+      const signedIn = await identity("signInWithPassword", { email, password:pass, returnSecureToken:true });
+      assert.equal(signedIn.status, 200);
+      users[who].token = signedIn.data.idToken;
+    }
     if (who !== "a") await call("/api/me/bootstrap", users[who].token, "POST", { displayName:"Khách " + who });
   }
   await promisify(execFile)(process.execPath, ["--conditions=react-server", "scripts/account-role.mjs", "grant", users.admin.uid],

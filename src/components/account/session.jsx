@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useState } from "rea
 import Link from "next/link";
 import { storefrontAuth, onAuthStateChanged } from "@/lib/firebase-client";
 import { fullName, safeReturn } from "@/lib/account-fields.mjs";
-import { friendlyError, leaveSession, privateApi } from "@/lib/private-client";
+import { friendlyError, leaveSession, privateApi, verificationUrl } from "@/lib/private-client";
 import { Field, Feedback } from "./form-ui";
 
 const Session = createContext(null);
@@ -37,7 +37,10 @@ export default function PrivateGate({ emulator, admin = false, children }) {
       try {
         const me = await privateApi(emulator, "/api/me/bootstrap", { method: "POST", body: {} });
         if (alive && seq === ticket) {
-          if (admin && !me.isAdmin) { setProfile(null); setError({ message: "Tài khoản này không có quyền quản trị." }); }
+          if (me.needsVerification) {
+            setProfile(null);
+            location.replace(verificationUrl(location.pathname + location.search));
+          } else if (admin && !me.isAdmin) { setProfile(null); setError({ message: "Tài khoản này không có quyền quản trị." }); }
           else { setError(null); setProfile(me); }
         }
       } catch (err) {

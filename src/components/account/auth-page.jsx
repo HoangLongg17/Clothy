@@ -6,11 +6,14 @@ import { createUserWithEmailAndPassword, sendPasswordResetEmail, signInWithEmail
 import { Icon } from "@/components/shop-ui";
 import { storefrontAuth } from "@/lib/firebase-client";
 import { emailField, fullName, invalid, Problem, registration, safeReturn } from "@/lib/account-fields.mjs";
-import { privateApi, friendlyError } from "@/lib/private-client";
+import { privateApi, friendlyError, verificationUrl } from "@/lib/private-client";
 import { Field, Feedback } from "./form-ui";
+import { checkNewPassword, PasswordField, PasswordFields } from "./password-fields";
+import { sendVerification } from "./verification";
 
 const headings = { login: "Đăng nhập", register: "Tạo tài khoản", reset: "Đặt lại mật khẩu", complete: "Hoàn tất hồ sơ" };
 export default function AuthPage({ mode, returnTo, emulator }) {
+  const [valid, setValid] = useState(false);
   const [complete, setComplete] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -24,6 +27,7 @@ export default function AuthPage({ mode, returnTo, emulator }) {
   const colors = { den: "Đen", trang: "Trắng", nau: "Nâu", xanh: "Xanh" };
   async function submit(e) {
     e.preventDefault();
+    if (busy) return;
     const values = Object.fromEntries(new FormData(e.currentTarget));
     const form = e.currentTarget;
     setBusy(true); setError(null); setNotice("");
@@ -42,6 +46,7 @@ export default function AuthPage({ mode, returnTo, emulator }) {
         return;
       }
       if (current === "register") {
+        await checkNewPassword(auth, values.password, values.confirm);
         const result = await createUserWithEmailAndPassword(auth, values.email, values.password);
         created = true;
         await updateProfile(result.user, { displayName: fullName(values.displayName) });
@@ -49,7 +54,20 @@ export default function AuthPage({ mode, returnTo, emulator }) {
       } else if (current === "login") {
         await signInWithEmailAndPassword(auth, values.email, values.password);
       }
-      await privateApi(emulator, "/api/me/bootstrap", { method: "POST", body: current === "login" ? {} : { displayName: values.displayName } });
+      const me = await privateApi(emulator, "/api/me/bootstrap", { method: "POST", body: current === "login" ? {} : { displayName: values.displayName } });
+      if (me.needsVerification) {
+        const url = verificationUrl(returnTo);
+        if (current === "register" || current === "complete") {
+          try { await sendVerification(auth, emulator, me.uid); }
+          catch (err) {
+            const issue = err.code === "auth/too-many-requests" ? "limit" : "send";
+            window.location.replace(url + "&issue=" + issue);
+            return;
+          }
+        }
+        window.location.replace(url);
+        return;
+      }
       window.location.replace(target);
     } catch (err) {
       if (err.code === "NAME_REQUIRED" || (created && !(err instanceof Problem))) {
@@ -70,16 +88,17 @@ export default function AuthPage({ mode, returnTo, emulator }) {
     <h1>{current === "reset" && notice ? "Kiểm tra email" : headings[current]}</h1>
     {current === "login" && <p className="form-intro">{fromProduct && size && color ? "Đăng nhập để tiếp tục thêm sản phẩm size " + size + ", màu " + (Object.hasOwn(colors, color) ? colors[color] : color) + " vào giỏ." : "Đăng nhập để xem hồ sơ và đơn mua của bạn."}</p>}
     {current === "reset" && notice && <p role="status" className="form-intro">{notice}</p>}
-    {current === "reset" && !notice && <p className="form-intro">Nhập email đã đăng ký để nhận liên kết đặt lại mật khẩu.</p>}
+    {current === "reset" && !notice && <p className="form-intro">Nhập email đã đăng ký để nhận liên kết đặt lại mật khẩu. Mật khẩu mới cần từ 8–64 ký tự, có chữ hoa A–Z và ký tự đặc biệt như ! hoặc @.</p>}
     {!(current === "reset" && notice) && <form onSubmit={submit} noValidate className="stack-form">
       {(current === "register" || current === "complete") && <Field name="displayName" label="Họ và tên" autoComplete="name" required maxLength={80} error={error} />}
       {current !== "complete" && <Field name="email" label="Email" placeholder="ban@example.com" type="email" autoComplete="email" required maxLength={254} error={error} />}
-      {["login", "register"].includes(current) && <Field name="password" label="Mật khẩu" type="password" required autoComplete={current === "login" ? "current-password" : "new-password"} error={error} hint={current === "register" ? "Từ 8 đến 64 ký tự." : undefined} />}
-      {current === "register" && <Field name="confirm" label="Xác nhận mật khẩu" placeholder="Nhập lại mật khẩu" type="password" autoComplete="new-password" required error={error} />}
+      {current === "login" && <PasswordField autoComplete="current-password" error={error}/>}
+      {current === "register" && <PasswordFields error={error} onValid={(ok) => { setValid(ok); setError(null); }}/>}
       {current === "login" && <Link className="auth-forgot" href={"/tai-khoan/quen-mat-khau" + suffix}>Quên mật khẩu? <Icon name="right"/></Link>}
       <Feedback message={notice} error={error?.field ? null : error} />
-      <button className="button" disabled={busy}>{busy ? "Đang xử lý…" : current === "reset" ? "Gửi hướng dẫn" : current === "register" ? "Đăng ký" : headings[current]}<Icon name="right"/></button>
+      <button className="button" disabled={busy || (current === "register" && !valid)}>{busy ? "Đang xử lý…" : current === "reset" ? "Gửi hướng dẫn" : current === "register" ? "Đăng ký" : headings[current]}<Icon name="right"/></button>
     </form>}
+    {current === "login" && error && <p className="muted">Nếu vừa xác minh địa chỉ mới, hãy đăng nhập bằng địa chỉ đó.</p>}
     <p className="auth-bottom">{current === "login" ? <Link href={"/tai-khoan/dang-ky" + suffix}>Tạo tài khoản mới <Icon name="right"/></Link> :
       <Link href={"/tai-khoan/dang-nhap" + suffix}>Quay lại đăng nhập</Link>}</p>
   </section></div>;
