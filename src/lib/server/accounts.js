@@ -10,7 +10,14 @@ const authenticationRequired = () => new Problem(401, "AUTH_REQUIRED", "Vui lòn
 export async function verifyIdentity(token) {
   if (!token || typeof token !== "string") throw authenticationRequired();
   try {
-    return await getAuth(catalogApp()).verifyIdToken(token, true);
+    const auth = getAuth(catalogApp());
+    const decoded = await auth.verifyIdToken(token, true);
+    const live = await auth.getUser(decoded.uid);
+    // A still-signed token may describe the previous mailbox or a revoked role.
+    if (live.disabled || !live.email || live.email !== decoded.email ||
+        live.emailVerified !== (decoded.email_verified === true)) throw authenticationRequired();
+    return { ...decoded, email: live.email, email_verified: live.emailVerified,
+      admin: decoded.admin === true && live.customClaims?.admin === true };
   } catch (error) {
     if (["auth/argument-error", "auth/invalid-argument", "auth/invalid-id-token", "auth/id-token-expired", "auth/id-token-revoked",
       "auth/user-disabled", "auth/user-not-found"].includes(error.code)) throw authenticationRequired();
@@ -18,10 +25,22 @@ export async function verifyIdentity(token) {
   }
 }
 
-function authorize(identity, data, admin) {
+function requireActive(data) {
   if (data.status !== "ACTIVE") throw new Problem(403, "ACCOUNT_LOCKED", "Tài khoản đang bị khóa. Vui lòng liên hệ cửa hàng.");
-  if (admin && !(identity.admin === true && data.accountType === "ADMIN"))
-    throw new Problem(403, "FORBIDDEN", "Tài khoản này không có quyền quản trị.");
+}
+
+function access(identity, data) {
+  requireActive(data);
+  const type = data.accountType || "CUSTOMER";
+  if (type === "ADMIN" && identity.admin === true) return "admin";
+  if (type !== "CUSTOMER") throw new Problem(403, "FORBIDDEN", "Tài khoản không đủ quyền truy cập.");
+  return identity.email_verified === true ? "customer" : "pending";
+}
+
+function authorize(identity, data, admin) {
+  const role = access(identity, data);
+  if (role === "pending") throw new Problem(403, "EMAIL_NOT_VERIFIED", "Vui lòng vào Tài khoản để xác minh email trước khi tiếp tục.");
+  if (admin && role !== "admin") throw new Problem(403, "FORBIDDEN", "Tài khoản này không có quyền quản trị.");
 }
 
 export function profileView(uid, data) {
@@ -35,7 +54,7 @@ export async function bootstrap(identity, providedName) {
   return db.runTransaction(async (tx) => {
     const profile = await tx.get(ref);
     const old = profile.data();
-    if (old) authorize(identity, old, false);
+    if (old) requireActive(old);
     const email = identity.email;
     if (typeof email !== "string" || !email.trim()) throw new Problem(403, "EMAIL_REQUIRED", "Tài khoản cần có email đăng nhập.");
     const emailKey = email.trim().toLowerCase();
@@ -55,14 +74,25 @@ export async function bootstrap(identity, providedName) {
     const changes = {};
     if (!old.accountType) changes.accountType = "CUSTOMER";
     if (!old.displayName) changes.displayName = displayName;
-    if (old.email !== email || old.emailKey !== emailKey) Object.assign(changes, { email, emailKey });
+    // Never promote a proposed or unverified replacement address to the official profile.
+    if (identity.email_verified && (old.email !== email || old.emailKey !== emailKey)) {
+      // A delayed bootstrap may arrive after another tab already changed the address.
+      // Recheck inside the transaction before replacing an existing email.
+      if (old.email !== email) {
+        const latest = await getAuth(catalogApp()).getUser(identity.uid);
+        if (latest.disabled || !latest.emailVerified || latest.email !== email) throw authenticationRequired();
+      }
+      Object.assign(changes, { email, emailKey });
+    } else if (old.email === email && old.emailKey !== emailKey) changes.emailKey = emailKey;
     if (Object.keys(changes).length) tx.update(ref, { ...changes, updatedAt: now() });
     return { ...old, ...changes };
   });
 }
 
 export function ownProfile(identity, data) {
-  return { ...profileView(identity.uid, data), isAdmin: data.accountType === "ADMIN" && identity.admin === true };
+  const role = access(identity, data);
+  if (role === "pending") return { uid: identity.uid, email: identity.email, needsVerification: true };
+  return { ...profileView(identity.uid, data), isAdmin: role === "admin" };
 }
 
 export async function withAccount(identity, admin, operation) {
@@ -71,14 +101,21 @@ export async function withAccount(identity, admin, operation) {
   async function run() {
     return db.runTransaction(async (tx) => {
       const profile = await tx.get(ref);
-      if (!profile.exists) throw new Problem(409, "PROFILE_MISSING", "Cần khởi tạo hồ sơ.");
+      if (!profile.exists) {
+        authorize(identity, { status: "ACTIVE", accountType: "CUSTOMER" }, false);
+        throw new Problem(409, "PROFILE_MISSING", "Cần khởi tạo hồ sơ.");
+      }
       const user = profile.data();
       authorize(identity, user, admin);
+      // Repair a missed bootstrap before starting the business operation. Keep reads
+      // ahead of writes in the caller's transaction and retry at most once.
+      if (identity.email_verified && (user.email !== identity.email || user.emailKey !== identity.email.toLowerCase()))
+        throw new Problem(409, "EMAIL_SYNC_REQUIRED", "Cần đồng bộ email. Vui lòng thử lại.");
       return operation({ db, tx, ref, user, identity });
     });
   }
   try { return await run(); } catch (error) {
-    if (error.code !== "PROFILE_MISSING") throw error;
+    if (!["PROFILE_MISSING", "EMAIL_SYNC_REQUIRED"].includes(error.code)) throw error;
     await bootstrap(identity);
     return run();
   }
